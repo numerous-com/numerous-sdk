@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import base64
-import binascii
 import json
 from typing import Any, Optional
 
@@ -33,9 +32,18 @@ def _deserialize_task_data(json_str: Optional[str]) -> dict[str, Any]:
     if not json_str:
         return {}
 
+    # Platform injects decoded UTF-8 JSON into NUMEROUS_INPUT_DATA, while
+    # GraphQL task instance input/output fields are base64-encoded JSON.
+    try:
+        direct = json.loads(json_str)
+        if isinstance(direct, dict):
+            return direct
+    except ValueError:
+        pass
+
     try:
         decoded = base64.b64decode(json_str).decode("utf-8")
-    except (ValueError, binascii.Error, UnicodeDecodeError):
+    except ValueError:
         return {"_raw": json_str}
 
     try:
@@ -43,7 +51,7 @@ def _deserialize_task_data(json_str: Optional[str]) -> dict[str, Any]:
         if isinstance(data, dict):
             return data
         return {"_raw": decoded}  # noqa: TRY300
-    except (ValueError, json.JSONDecodeError):
+    except ValueError:
         return {"_raw": decoded}
 
 
