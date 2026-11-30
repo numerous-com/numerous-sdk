@@ -18,6 +18,13 @@ By default, the folder `collections` is used to store the data, but if you set
 the environment variable `NUMEROUS_COLLECTIONS_BASE_PATH`, the value will be
 used as the folder for storing the data.
 
+!!! tip "Sharing local collections between Python and Julia"
+    Both the Python SDK (`numerous`) and Julia SDK (`Numerous.jl`) use the same
+    on-disk `FileSystemClient` layout under `NUMEROUS_COLLECTIONS_BASE_PATH`
+    (default `collections`). A Python web app and a Julia simulation task running
+    locally can read and write the exact same documents, files, and tags without
+    needing Docker or a remote platform connection.
+
 ## Connecting the SDK to the platform locally
 
 To connect the SDK to the platform locally, it needs to be configured
@@ -67,30 +74,42 @@ checked into your version control.
     already, and it is also added to the `exclude` section of your app manifest
     `numerous.toml` by default.
 
-### Loading the credentials in your Python script
+### Loading the credentials in your app or script
 
-First, install `python-dotenv`. Do this with `pip` in the terminal or with the integrated tooling of your IDE.
+=== "Python"
 
-Next, we update the code to load the `.env` file. Below, we use the `python-dotenv`
-package to load the `.env` file we just created. In this case, we only want to
-load the `.env` file locally, so we wrap the loading logic in a `try-except`
-block so that it will still work when run remotely.
+    First, install `python-dotenv`. Do this with `pip` in the terminal or with the integrated tooling of your IDE.
 
-```python
-from numerous.collections import collection
+    Next, load the `.env` file locally (wrapped in a `try-except` block so it still works when deployed remotely):
 
-try:
-    import dotenv
-    dotenv.load_dotenv()
-except ModuleNotFoundError:
-    pass
+    ```python
+    from numerous.collections import collection
 
-col_ref = collection("my-collection")
+    try:
+        import dotenv
+        dotenv.load_dotenv()
+    except ModuleNotFoundError:
+        pass
 
-# Use the collection reference ...
-```
+    col_ref = collection("my-collection")
+
+    # Use the collection reference ...
+    ```
+
+=== "Julia"
+
+    Export the `.env` variables in your shell (for example `set -a; source .env; set +a`), then call `Numerous` APIs directly. `Numerous.jl` automatically uses the GraphQL client whenever `NUMEROUS_ORGANIZATION_ID` and `NUMEROUS_API_ACCESS_TOKEN` are set, and falls back to local mode otherwise:
+
+    ```julia
+    using Numerous
+
+    col = collection("my-collection")
+    set_doc!(document(col, "status"), Dict("ready" => true))
+    ```
 
 ## Running tasks locally
+
+### Python
 
 By default, tasks defined with the `@task` decorator run in-process using a
 local thread executor. This is the behavior when the `NUMEROUS_EXECUTOR`
@@ -106,3 +125,19 @@ When `NUMEROUS_EXECUTOR` is not set (or set to any value other than
 `NUMEROUS_PLATFORM_EXECUTOR`), tasks run locally inside the current Python
 process, which is useful for development and testing without a platform
 connection.
+
+### Julia
+
+For standalone Julia task scripts (such as a simulation running in its own
+Docker image on Numerous), wrap your script in `run_task_entrypoint` (or pass
+`local_fallback = true` to `get_task_controller`). When
+`NUMEROUS_TASK_INSTANCE_ID` is not set, `Numerous.jl` uses a `LocalTaskController`
+so you can run and test your script directly from the terminal:
+
+```bash
+NUMEROUS_INPUT_DATA='{"run_id":"local-1","steps":100}' \
+  julia --project=tasks/julia_sim tasks/julia_sim/simulate.jl
+```
+
+See the [Python App + Julia Simulation Task tutorial](tutorials/python_app_julia_task.md)
+for a full local-to-production workflow.

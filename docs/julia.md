@@ -152,3 +152,9 @@ end
 | Task progress & logs | `ctrl.set_progress(0.5, message=...)`, `get_task_logs(...)` | `set_progress!(ctrl, 0.5; message=...)`, `get_task_logs(...)` |
 | Session & MCP caller | `get_session(req)`, `caller_from_headers(h, c)` | `session_from_request(req)`, `caller_from_request(req)` |
 | Agent UI bridge | `agent_context_script(ctx, actions=...)` | `agent_context_script(ctx; actions=...)` |
+
+## Next Steps
+
+- Walk through the [Python App + Julia Simulation Task tutorial](tutorials/python_app_julia_task.md) (runnable code in `julia/examples/python_app_julia_task/`).
+- Learn about local cross-SDK collection sharing and standalone task runs in [Using the SDK locally](using_the_sdk_locally.md).
+- See `conformance/README.md` for the shared polyglot conformance contract enforced across Python and Julia in CI.

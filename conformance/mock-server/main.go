@@ -32,6 +32,9 @@ const (
 	percentProgressFull    = 100.0
 	exitCodeOK             = 0
 	statusOK               = http.StatusOK
+	fixtureSecondDocNum    = 2
+	fixtureTaskSteps       = 10
+	fixtureTaskResult      = 42
 )
 
 var rangeHeaderRE = regexp.MustCompile(`^bytes=(\d+)-(\d*)$`)
@@ -478,7 +481,7 @@ func (s *conformanceServer) dispatchCollectionDocuments(opName string, vars map[
 	} else {
 		node = map[string]any{"__typename": "CollectionDocument", "id": "doc-2", "key": "d2"}
 		if isBatch {
-			node["data"] = b64JSON(map[string]any{"n": 2})
+			node["data"] = b64JSON(map[string]any{"n": fixtureSecondDocNum})
 			node["tags"] = []map[string]any{{"key": "tier", "value": "silver"}}
 		}
 	}
@@ -702,7 +705,7 @@ func (s *conformanceServer) dispatchTaskInstance(vars map[string]any) map[string
 					"id":        iid,
 					"task":      map[string]any{"id": "sim-task"},
 					"createdAt": "2026-11-30T10:00:00Z",
-					"input":     b64JSON(map[string]any{"steps": 10}),
+					"input":     b64JSON(map[string]any{"steps": fixtureTaskSteps}),
 					"output":    nil,
 					"progress":  map[string]any{"value": percentProgressHalf},
 					"workload":  map[string]any{"status": "RUNNING", "exitCode": nil},
@@ -717,8 +720,8 @@ func (s *conformanceServer) dispatchTaskInstance(vars map[string]any) map[string
 				"id":        iid,
 				"task":      map[string]any{"id": "sim-task"},
 				"createdAt": "2026-11-30T10:00:00Z",
-				"input":     b64JSON(map[string]any{"steps": 10}),
-				"output":    b64JSON(map[string]any{"result": 42}),
+				"input":     b64JSON(map[string]any{"steps": fixtureTaskSteps}),
+				"output":    b64JSON(map[string]any{"result": fixtureTaskResult}),
 				"progress":  map[string]any{"value": percentProgressFull},
 				"workload":  map[string]any{"status": "STOPPED", "exitCode": exitCodeOK},
 			},
@@ -734,8 +737,8 @@ func (s *conformanceServer) dispatchTaskInstances(vars map[string]any) map[strin
 					"id":        "inst-1",
 					"task":      map[string]any{"id": stringVar(vars, "taskID")},
 					"createdAt": "2026-11-30T10:00:00Z",
-					"input":     b64JSON(map[string]any{"steps": 10}),
-					"output":    b64JSON(map[string]any{"result": 42}),
+					"input":     b64JSON(map[string]any{"steps": fixtureTaskSteps}),
+					"output":    b64JSON(map[string]any{"result": fixtureTaskResult}),
 					"progress":  map[string]any{"value": percentProgressFull},
 					"workload":  map[string]any{"status": "STOPPED", "exitCode": exitCodeOK},
 				},
@@ -800,7 +803,12 @@ func main() {
 		log.Fatalf("failed to listen on %s: %v", *addr, err)
 	}
 
-	baseURL := "http://" + ln.Addr().String()
+	tcpAddr, ok := ln.Addr().(*net.TCPAddr)
+	if !ok || !tcpAddr.IP.IsLoopback() {
+		log.Fatalf("conformance mock server must listen on a loopback address, got %s", ln.Addr().String())
+	}
+
+	baseURL := fmt.Sprintf("http://127.0.0.1:%d", tcpAddr.Port)
 	srv := newConformanceServer(schema, baseURL)
 	httpSrv := &http.Server{
 		Handler:           srv.handler(),

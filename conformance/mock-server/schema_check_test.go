@@ -56,7 +56,9 @@ func TestAllSDKQueriesValidateAgainstSharedSchema(t *testing.T) {
 	require.NoError(t, err)
 
 	pyDoc, parseErr := parser.ParseQuery(&ast.Source{Name: "python/queries.gql", Input: string(pyRaw)})
-	require.Nil(t, parseErr, "python/queries.gql parse error")
+	if parseErr != nil {
+		require.NoError(t, parseErr, "python/queries.gql parse error")
+	}
 
 	pyErrs := validator.Validate(schema, pyDoc)
 	require.Empty(t, pyErrs, "python/queries.gql failed schema validation: %v", pyErrs)
@@ -83,7 +85,9 @@ func TestAllSDKQueriesValidateAgainstSharedSchema(t *testing.T) {
 	jlOps := make(map[string]bool)
 	for constName, queryStr := range jlQueries {
 		doc, jlParseErr := parser.ParseQuery(&ast.Source{Name: constName, Input: queryStr})
-		require.Nil(t, jlParseErr, "julia query %s failed to parse", constName)
+		if jlParseErr != nil {
+			require.NoError(t, jlParseErr, "julia query %s failed to parse", constName)
+		}
 		require.Len(t, doc.Operations, 1, "julia constant %s must define exactly one operation", constName)
 
 		opName := doc.Operations[0].Name

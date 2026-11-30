@@ -56,7 +56,8 @@ jobs:
         with:
           python-version: "3.12"
           cache: "pip"
-      - run: pip install -e .[dev]
+          cache-dependency-path: conformance/requirements.txt
+      - run: pip install --only-binary :all: --require-hashes -r conformance/requirements.txt
       - name: Run Python conformance suite against shared Go mock server
         shell: bash
         run: |
@@ -70,7 +71,7 @@ jobs:
             fi
             sleep 0.2
           done
-          NUMEROUS_CONFORMANCE_SERVER_URL=http://127.0.0.1:18080 \
+          PYTHONPATH=python/src NUMEROUS_CONFORMANCE_SERVER_URL=http://127.0.0.1:18080 \
             pytest -vv python/tests/test_conformance.py
 
   conformance-julia:
@@ -122,13 +123,14 @@ jobs:
         with:
           python-version: "3.12"
           cache: "pip"
+          cache-dependency-path: conformance/requirements.txt
       - uses: julia-actions/setup-julia@4c0cb0fce8556fdb04a90347310e5db8b1f98fb9 # v2
         with:
           version: "1"
       - uses: julia-actions/cache@d10a6fd8f31b12404a54613ebad242900567f2b9 # v2
-      - run: pip install -e .
+      - run: pip install --only-binary :all: --require-hashes -r conformance/requirements.txt
       - uses: julia-actions/julia-buildpkg@e3eb439fad4f9aba7da2667e7510e4a46ebc46e1 # v1
         with:
           project: julia
       - name: Verify bidirectional Python <-> Julia local collection interop
-        run: bash conformance/run_fs_interop.sh
+        run: PYTHONPATH=python/src bash conformance/run_fs_interop.sh

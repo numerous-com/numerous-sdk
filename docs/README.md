@@ -3,6 +3,7 @@
 [![pypi badge](https://img.shields.io/pypi/v/numerous)](https://pypi.python.org/pypi/numerous)
 [![Validate workflow badge](https://github.com/numerous-com/numerous-sdk/actions/workflows/validate.yml/badge.svg)](https://github.com/numerous-com/numerous-sdk/actions/workflows/validate.yml)
 [![Julia SDK CI badge](https://github.com/numerous-com/numerous-sdk/actions/workflows/julia.yml/badge.svg)](https://github.com/numerous-com/numerous-sdk/actions/workflows/julia.yml)
+[![Polyglot Conformance CI badge](https://github.com/numerous-com/numerous-sdk/actions/workflows/conformance.yml/badge.svg)](https://github.com/numerous-com/numerous-sdk/actions/workflows/conformance.yml)
 [![Release workflow badge](https://github.com/numerous-com/numerous-sdk/actions/workflows/release.yml/badge.svg)](https://github.com/numerous-com/numerous-sdk/actions/workflows/release.yml)
 ![cli coverage badge](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/numerous-com/numerous-sdk/badges/cli-coverage.json)
 ![sdk coverage badge](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/numerous-com/numerous-sdk/badges/sdk-coverage.json)
@@ -116,3 +117,23 @@ Check formatting with `JuliaFormatter`:
 ```bash
 julia -e 'using Pkg; Pkg.activate(; temp=true); Pkg.add("JuliaFormatter"); using JuliaFormatter; @assert format("julia"; overwrite=false)'
 ```
+
+## Polyglot Conformance Suite
+
+All language SDKs share a mechanical contract under `conformance/` (`contract.json`,
+language-agnostic test vectors, a schema-validating Go mock server, and cross-SDK
+interop checks) enforced in CI by `.github/workflows/conformance.yml`.
+
+Validate all SDK GraphQL queries against `shared/schema.gql` and check cross-SDK operation parity:
+
+```bash
+go test -v ./conformance/...
+```
+
+Verify bidirectional local `FileSystemClient` interoperability between Python and Julia:
+
+```bash
+bash conformance/run_fs_interop.sh
+```
+
+See `conformance/README.md` for details on running the shared mock server and adding a new SDK language.
