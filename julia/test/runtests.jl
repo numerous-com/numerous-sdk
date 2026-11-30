@@ -14,4 +14,5 @@ include("mock_server.jl")
     include("test_mcp.jl")
     include("test_agent_bridge.jl")
     include("test_tasks.jl")
+    include("test_conformance.jl")
 end
