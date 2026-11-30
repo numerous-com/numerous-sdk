@@ -1,0 +1,6 @@
+Manifest.toml
+test/Manifest.toml
+*.jl.cov
+*.jl.*.cov
+*.jl.mem
+lcov.info
