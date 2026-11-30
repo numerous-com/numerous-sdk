@@ -131,6 +131,37 @@
             @test_throws ParentCollectionNotFoundError delete!(col)
         end
 
+        @testset "Python FileSystemClient cross-SDK on-disk interop" begin
+            # Simulate a nested collection & file written by Python's FileSystemClient
+            py_col_dir = joinpath(tmp, "py_sims", "run_1")
+            mkpath(py_col_dir)
+            write(
+                joinpath(py_col_dir, "params.doc.json"),
+                """{"data": {"dt": 0.01, "steps": 50}, "tags": [{"key": "src", "value": "python"}]}""",
+            )
+            legacy_file_id = "py_sims__run_1_trace.csv"
+            write(
+                joinpath(tmp, Numerous.FILE_INDEX_DIR, legacy_file_id),
+                """{"collection_id": "py_sims/run_1", "file_key": "trace.csv"}""",
+            )
+            write(
+                joinpath(py_col_dir, "trace.csv.file.meta.json"),
+                """{"file_id": "$(legacy_file_id)", "file_key": "trace.csv", "tags": [{"key": "lang", "value": "py"}]}""",
+            )
+            write(joinpath(py_col_dir, "trace.csv.file.data"), "t,y\n0,1.0\n")
+
+            run_col = collection(collection("py_sims"; client = client), "run_1")
+            doc = document(run_col, "params")
+            @test exists(doc)
+            @test get_doc(doc) == Dict("dt" => 0.01, "steps" => 50)
+            @test tags(doc) == Dict("src" => "python")
+
+            f = file(run_col, "trace.csv")
+            @test exists(f)
+            @test read_text(f) == "t,y\n0,1.0\n"
+            @test tags(f) == Dict("lang" => "py")
+        end
+
         @testset "get_client() environment fallback" begin
             reset_client!()
             withenv(

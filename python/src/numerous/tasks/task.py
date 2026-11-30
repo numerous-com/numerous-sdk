@@ -330,7 +330,9 @@ def task(
 
         if task_def is not None:
             wrapper.task_def = task_def  # type: ignore[attr-defined]
-            wrapper.list_instances = lambda: list_task_instances(task_def.id)  # type: ignore[attr-defined]
+            wrapper.list_instances = lambda: list_task_instances(  # type: ignore[attr-defined]
+                task_def.name if isinstance(_store, PlatformTaskStore) else task_def.id
+            )
 
         return wrapper
 

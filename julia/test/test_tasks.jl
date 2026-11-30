@@ -216,6 +216,26 @@ end
             ) do
                 @test length(list_task_definitions()) == 2
             end
+
+            # Standalone run_task_entrypoint works locally (local_fallback=true)
+            delete!(tls, Numerous._TLS_INPUTS_KEY)
+            delete!(tls, Numerous._TLS_CONTROLLER_KEY)
+            withenv(
+                "NUMEROUS_TASK_INSTANCE_ID" => nothing,
+                "NUMEROUS_INPUT_DATA" => """{"steps": 4}""",
+            ) do
+                res = run_task_entrypoint() do inputs, ctrl
+                    @test ctrl isa LocalTaskController
+                    set_progress!(ctrl, 0.5; message = "Half")
+                    return Dict("result" => inputs["steps"] * 10)
+                end
+                @test res == Dict("result" => 40)
+                cached_ctrl = get_task_controller(; local_fallback = true)
+                @test get_output(cached_ctrl.state) == Dict("result" => 40)
+                @test get_progress(cached_ctrl.state) == 0.5
+            end
+            delete!(tls, Numerous._TLS_INPUTS_KEY)
+            delete!(tls, Numerous._TLS_CONTROLLER_KEY)
         finally
             reset_task_runtime!()
             stop_mock_server!(mock)

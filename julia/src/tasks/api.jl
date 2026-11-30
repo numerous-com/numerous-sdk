@@ -171,6 +171,30 @@ function get_task_logs(
 end
 
 """
+    run_task_entrypoint(fn::Function; local_fallback=true, client=nothing)
+
+Run a standalone Julia task script entrypoint `fn(inputs, ctrl)` so it behaves
+identically both locally (`julia simulate.jl`) and inside a Numerous platform
+task container (`NUMEROUS_TASK_INSTANCE_ID` set).
+
+If `fn` returns a `Dict` and `set_output!` was not already called on `ctrl`,
+the returned dictionary is automatically stored via `set_output!`.
+"""
+function run_task_entrypoint(
+    fn::Function;
+    local_fallback::Bool = true,
+    client::Union{Nothing,AbstractNumerousClient} = nothing,
+)
+    inputs = get_task_inputs()
+    ctrl = get_task_controller(; client = client, local_fallback = local_fallback)
+    ret = fn(inputs, ctrl)
+    if ret isa AbstractDict && ctrl.state.output === nothing
+        set_output!(ctrl, ret)
+    end
+    return ret
+end
+
+"""
     @numerous_task function my_task(; x=1) ... end
     @numerous_task "custom_name" function my_task(; x=1) ... end
 

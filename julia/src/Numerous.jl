@@ -189,6 +189,7 @@ export AbstractTaskController,
     wait_for_completion,
     stop_task_instance!,
     get_task_logs,
+    run_task_entrypoint,
     reset_task_runtime!,
     @numerous_task
 

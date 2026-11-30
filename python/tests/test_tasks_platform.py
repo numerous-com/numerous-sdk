@@ -599,3 +599,30 @@ def test_platform_controller_set_status_raises_error(client: Client) -> None:
 
     with pytest.raises(NotImplementedError, match="Cannot set status in platform mode"):
         controller.set_status(TaskStatus.COMPLETED)
+
+
+def test_task_decorator_list_instances_uses_task_name_in_platform_mode(
+    client: Client,
+    gql: Mock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import sys
+
+    from numerous.tasks import task as task_decorator
+
+    task_module = sys.modules["numerous.tasks.task"]
+    store = PlatformTaskStore(client, ORGANIZATION_SLUG, DEPLOY_ID)
+    monkeypatch.setattr(task_module, "_store", store)
+    gql.task_instances.return_value = TaskInstances(taskInstances=[])
+
+    @task_decorator(name="julia_sim")
+    def julia_sim(steps: int = 10) -> int:
+        return steps
+
+    assert julia_sim.list_instances() == []  # type: ignore[attr-defined]
+    gql.task_instances.assert_called_once_with(
+        organization_slug=ORGANIZATION_SLUG,
+        deploy_id=DEPLOY_ID,
+        task_id="julia_sim",
+        **HEADERS_WITH_AUTHORIZATION,
+    )

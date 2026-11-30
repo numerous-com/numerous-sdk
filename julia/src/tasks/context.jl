@@ -60,13 +60,15 @@ function get_task_inputs()::Dict{String,Any}
 end
 
 """
-    get_task_controller(; client=nothing) -> AbstractTaskController
+    get_task_controller(; client=nothing, local_fallback=false) -> AbstractTaskController
 
 Return the active `AbstractTaskController` for the current task execution, or
 construct a `PlatformTaskController` when `NUMEROUS_TASK_INSTANCE_ID` is set.
+When `local_fallback=true`, standalone local scripts (e.g. `julia simulate.jl`)
+receive a `LocalTaskController` instead of throwing.
 """
 function get_task_controller(;
-    client::Union{Nothing,AbstractNumerousClient} = nothing
+    client::Union{Nothing,AbstractNumerousClient} = nothing, local_fallback::Bool = false
 )::AbstractTaskController
     tls = task_local_storage()
     if haskey(tls, _TLS_CONTROLLER_KEY) && tls[_TLS_CONTROLLER_KEY] !== nothing
@@ -75,6 +77,21 @@ function get_task_controller(;
 
     instance_id = get(ENV, "NUMEROUS_TASK_INSTANCE_ID", nothing)
     if instance_id === nothing || isempty(instance_id)
+        if local_fallback
+            state = TaskInstanceState(
+                string(uuid4()),
+                "local",
+                TASK_RUNNING,
+                0.0,
+                get_task_inputs(),
+                WORKLOAD_LOCAL,
+                Dates.now(Dates.UTC),
+            )
+            ctrl = LocalTaskController(state)
+            state.controller = ctrl
+            tls[_TLS_CONTROLLER_KEY] = ctrl
+            return ctrl
+        end
         throw(
             ErrorException(
                 "No task controller available. Must be called within a task execution context, or NUMEROUS_TASK_INSTANCE_ID must be set (platform mode).",

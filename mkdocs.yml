@@ -16,10 +16,13 @@ nav:
       - Sessions: sessions.md
       - Users: user.md
       - Frameworks: frameworks.md
+      - Julia SDK (Numerous.jl): julia.md
       - Using the SDK locally: using_the_sdk_locally.md
       - Enabling/Setting up API access: api.md
       - Exposing an MCP server: mcp.md
       - Deploying your app with GitHub Actions: github-actions.md
+  - Tutorials:
+      - Python App + Julia Simulation Task: tutorials/python_app_julia_task.md
   - API reference: reference/
 
 theme:
@@ -67,3 +70,5 @@ markdown_extensions:
   - admonition
   - pymdownx.details
   - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true

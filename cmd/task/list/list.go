@@ -50,9 +50,15 @@ func list(ctx context.Context, service tasksService, params TaskListInput) error
 	return nil
 }
 
-func printTask(task app.Task) {
-	commandStr := strings.Join(task.Command, " ")
+func formatTaskCommand(command []string) string {
+	if len(command) == 0 {
+		return "(image default)"
+	}
 
+	return strings.Join(command, " ")
+}
+
+func printTask(task app.Task) {
 	println("ID:      " + task.ID)
-	println("Command: " + commandStr)
+	println("Command: " + formatTaskCommand(task.Command))
 }
