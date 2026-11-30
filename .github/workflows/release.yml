@@ -75,7 +75,7 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN}}
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.9"
+          python-version: "3.12"
           cache: "pip"
       - name: Download build artifact
         uses: dawidd6/action-download-artifact@v7
@@ -83,7 +83,7 @@ jobs:
           run_id: ${{ github.event.workflow_run.id }}
           name: dist
           path: ./dist
-      - run: pip install python-semantic-release==9.6.0 twine==5.0.0
+      - run: "pip install --only-binary :all: python-semantic-release==9.6.0 twine==5.0.0"
       - run: |
           semantic-release version --commit --tag --push --vcs-release
         env:
