@@ -15,12 +15,26 @@ class Role(str, Enum):
     USER = "USER"
 
 
+class EmailNotificationCategory(str, Enum):
+    MARKETING = "MARKETING"
+    RELEASE_NOTES = "RELEASE_NOTES"
+    ONBOARDING = "ONBOARDING"
+    ORGANIZATION_UPDATES = "ORGANIZATION_UPDATES"
+    DEPLOYMENT_UPDATES = "DEPLOYMENT_UPDATES"
+
+
 class AppDeploymentStatus(str, Enum):
     PENDING = "PENDING"
     RUNNING = "RUNNING"
     ERROR = "ERROR"
     STOPPED = "STOPPED"
     UNKNOWN = "UNKNOWN"
+
+
+class AppSessionAccessType(str, Enum):
+    OWNER = "OWNER"
+    SUBSCRIPTION = "SUBSCRIPTION"
+    SHARED = "SHARED"
 
 
 class TaskWorkloadStatus(str, Enum):
@@ -36,13 +50,19 @@ class SubscriptionOfferStatus(str, Enum):
     WITHDRAWN = "WITHDRAWN"
     REJECTED = "REJECTED"
     PENDING = "PENDING"
+    EXPIRED = "EXPIRED"
+
+
+class StandingOfferStatus(str, Enum):
+    ACTIVE = "ACTIVE"
+    CANCELLED = "CANCELLED"
 
 
 class AppSubscriptionStatus(str, Enum):
     ACTIVE = "ACTIVE"
     WITHDRAWN = "WITHDRAWN"
     EXPIRED = "EXPIRED"
-    CANCELED = "CANCELED"
+    CANCELLED = "CANCELLED"
 
 
 class ToolHashType(str, Enum):

@@ -47,6 +47,27 @@ type UserOnboardingStepsCompleted {
   CreatedSubscriptionOffer: Boolean
 }
 
+enum EmailNotificationCategory {
+  MARKETING
+  RELEASE_NOTES
+  ONBOARDING
+  ORGANIZATION_UPDATES
+  DEPLOYMENT_UPDATES
+}
+
+type EmailNotificationPreferences {
+  MarketingDisabled: Boolean
+  ReleaseNotesDisabled: Boolean
+  OnboardingDisabled: Boolean
+  OrganizationUpdatesDisabled: Boolean
+  DeploymentUpdatesDisabled: Boolean
+}
+
+type UserPreferences {
+  onboardingDisabled: Boolean
+  emailNotifications: EmailNotificationPreferences
+}
+
 type OrganizationMembership {
   id: ID!
   organization: Organization!
@@ -61,6 +82,9 @@ type User {
   email: String!
   personalAccessTokens: [PersonalAccessTokenEntry!]! @isMe
   onboardingStepsCompleted: UserOnboardingStepsCompleted! @isMe
+  preferences: UserPreferences! @isMe
+  pendingInvitations: [OrganizationInvitation!]! @isMe
+  enterprises: [Enterprise!]! @isMe
 }
 
 type UserNotFound {
@@ -92,6 +116,16 @@ type PersonalAccessTokenInvalidName {
   reason: String!
 }
 
+type UserDeleted {
+  id: ID!
+}
+
+type UserHasSoleAdminship {
+  id: ID!
+}
+
+union MeDeleteResult = UserDeleted | UserHasSoleAdminship | UserNotFound
+
 input PersonalAccessTokenCreateInput {
   name: String!
   description: String!
@@ -118,6 +152,14 @@ type Mutation {
   ): PersonalAccessTokenCreateResult! @hasRole(role: AUTHENTICATED)
   personalAccessTokenRevoke(id: ID!): PersonalAccessTokenEntry!
     @ownsPersonalAccessToken
+  userOnboardingDisable: User! @hasRole(role: AUTHENTICATED)
+  userOnboardingEnable: User! @hasRole(role: AUTHENTICATED)
+  userEmailNotificationPreferenceUpdate(
+    emailCategory: EmailNotificationCategory!
+    value: Boolean!
+  ): User! @hasRole(role: AUTHENTICATED)
+  userRename(fullName: String!): User
+  meDelete: MeDeleteResult!
 }
 ###############################################################################
 ### End of user management
@@ -126,6 +168,9 @@ type Mutation {
 ###############################################################################
 ### Organization management
 ###############################################################################
+
+directive @canQueryOrganization on FIELD_DEFINITION
+directive @canLinkOrganizationToEnterprise on FIELD_DEFINITION
 
 type Organization {
   id: ID!
@@ -137,6 +182,7 @@ type Organization {
   pendingInvitations: [OrganizationInvitation!]! @hasRole(role: ADMIN)
   paymentAccount: PaymentAccount @hasRole(role: ADMIN)
   hasCustomerAccount: Boolean!
+  enterprise: Enterprise @hasRole(role: ADMIN)
 }
 
 type OrganizationInvitation {
@@ -154,6 +200,7 @@ type InvalidEmail {
 input NewOrganization {
   name: String!
   slug: String
+  whiteLabelDomain: String
 }
 
 input OrganizationMemberEditRoleInput {
@@ -178,29 +225,56 @@ type OrganizationSlugInvalid {
   slug: String!
 }
 
+type OrganizationDeleted {
+  id: ID!
+}
+
+type OrganizationHasApps {
+  id: ID!
+}
+
+type OrganizationHasInboundSubscriptions {
+  id: ID!
+}
+
 union OrganizationRenameResult =
     Organization
   | OrganizationNotFound
   | OrganizationRenameFailure
 
 union OrganizationQueryResult = Organization | OrganizationNotFound
+
 union OrganizationCreateResult =
     Organization
   | OrganizationSlugOccupied
   | OrganizationSlugInvalid
+
+union OrganizationDeleteResult =
+    OrganizationDeleted
+  | OrganizationNotFound
+  | OrganizationHasApps
+  | OrganizationHasInboundSubscriptions
+
 union OrganizationMemberEditRoleResult =
     OrganizationMembership
   | OrganizationNotFound
   | UserNotFound
+
 union OrganizationMemberRemoveResult =
     Organization
   | OrganizationNotFound
   | UserNotFound
 
+union OrganizationLinkToEnterpriseResult =
+    Organization
+  | OrganizationNotFound
+  | EnterpriseNotFound
+
 extend type Query {
   organization(organizationSlug: String!): OrganizationQueryResult!
     @hasRole(role: USER)
-  organizationById(organizationId: ID!): OrganizationQueryResult! @hasRole(role: USER)
+  organizationById(organizationId: ID!): OrganizationQueryResult!
+    @canQueryOrganization
   organizationInvitation(invitationId: ID!): OrganizationInvitationQueryResult
     @canAccessInvitation
 }
@@ -209,6 +283,8 @@ extend type Mutation {
   organizationCreate(input: NewOrganization!): OrganizationCreateResult!
     @hasRole(role: AUTHENTICATED)
     @trackOperation(eventName: "Organization Create")
+  organizationDelete(organizationId: ID!): OrganizationDeleteResult!
+    @hasRole(role: ADMIN)
   organizationRename(
     organizationId: ID!
     name: String!
@@ -221,10 +297,163 @@ extend type Mutation {
     organizationId: ID!
     memberId: ID!
   ): OrganizationMemberRemoveResult! @hasRole(role: ADMIN)
+  organizationLinkToEnterprise(
+    organizationId: ID!
+    enterpriseId: ID!
+  ): OrganizationLinkToEnterpriseResult! @canLinkOrganizationToEnterprise
 }
 
 ###############################################################################
 ### End of organization management
+###############################################################################
+
+###############################################################################
+### Organization tier management
+###############################################################################
+
+type OrganizationTier {
+  id: ID!
+  name: String!
+  unitsCount: Decimal!
+}
+
+extend type Organization {
+  tier: OrganizationTier @hasRole(role: USER)
+  tierExpiresAt: Time @hasRole(role: USER)
+}
+
+###############################################################################
+### End of organization tier management
+###############################################################################
+
+###############################################################################
+### Enterprise management
+###############################################################################
+
+directive @isEnterpriseMember on FIELD_DEFINITION
+directive @canManageEnterpriseMembers on FIELD_DEFINITION
+
+type EnterprisePlan {
+  maxOrganizations: Int!
+  unitsCount: Decimal!
+}
+
+input EnterprisePlanInput {
+  maxOrganizations: Int!
+  unitsCount: Decimal!
+}
+
+type Enterprise {
+  id: ID!
+  name: String!
+  slug: String!
+  plan: EnterprisePlan! @isEnterpriseMember
+  members: [User!]! @canManageEnterpriseMembers
+  organizations: [Organization!]! @isEnterpriseMember
+  paymentAccount: PaymentAccount @isEnterpriseMember
+  hasCustomerAccount: Boolean! @isEnterpriseMember
+}
+
+type EnterpriseNotFound {
+  id: ID!
+}
+
+type EnterpriseSlugInvalid {
+  slug: String!
+}
+
+type EnterpriseInvalidUnitsCount {
+  unitsCount: Decimal!
+  reason: String!
+}
+
+type EnterpriseInvalidMaxOrganizations {
+  maxOrganizations: Int!
+  reason: String!
+}
+
+type RequestWhiteLabelAccessMail {
+  email: String!
+  message: String
+}
+
+type WhiteLabelConfigNotFound {
+  id: ID!
+}
+
+input NewEnterprise {
+  name: String!
+  slug: String!
+  plan: EnterprisePlanInput!
+}
+
+input EnterprisePlanChangeInput {
+  enterpriseId: ID!
+  maxOrganizations: Int
+  unitsCount: Decimal
+}
+
+input EnterpriseMemberAddInput {
+  enterpriseId: ID!
+  userId: ID!
+}
+
+input EnterpriseMemberRemoveInput {
+  enterpriseId: ID!
+  userId: ID!
+}
+
+input RequestWhiteLabelAccessMailInput {
+  whiteLabelId: ID!
+  email: String!
+  message: String
+}
+
+union EnterpriseQueryResult = Enterprise | EnterpriseNotFound
+
+union EnterpriseCreateResult =
+    Enterprise
+  | EnterpriseSlugInvalid
+  | EnterpriseInvalidUnitsCount
+  | EnterpriseInvalidMaxOrganizations
+
+union EnterpriseMemberAddResult = Enterprise | EnterpriseNotFound | UserNotFound
+
+union EnterpriseMemberRemoveResult =
+    Enterprise
+  | EnterpriseNotFound
+  | UserNotFound
+
+union RequestWhiteLabelAccessResult =
+    RequestWhiteLabelAccessMail
+  | InvalidEmail
+  | WhiteLabelConfigNotFound
+
+union EnterprisePlanChangeResult =
+    Enterprise
+  | EnterpriseNotFound
+  | EnterpriseInvalidUnitsCount
+  | EnterpriseInvalidMaxOrganizations
+
+extend type Mutation {
+  enterpriseCreate(input: NewEnterprise!): EnterpriseCreateResult!
+    @isNumerousEmployee
+  enterpriseMemberAdd(
+    input: EnterpriseMemberAddInput!
+  ): EnterpriseMemberAddResult! @canManageEnterpriseMembers
+  enterpriseMemberRemove(
+    input: EnterpriseMemberRemoveInput!
+  ): EnterpriseMemberRemoveResult! @canManageEnterpriseMembers
+  enterprisePlanChange(
+    input: EnterprisePlanChangeInput!
+  ): EnterprisePlanChangeResult! @isNumerousEmployee
+  sendRequestWhiteLabelAccessMail(
+    input: RequestWhiteLabelAccessMailInput!
+  ): RequestWhiteLabelAccessResult!
+}
+
+###############################################################################
+### End of enterprise management
 ###############################################################################
 
 ###############################################################################
@@ -249,7 +478,7 @@ extend type Mutation {
 }
 
 ###############################################################################
-### End of Auth0Organization management
+### End of Auth0 invitation management
 ###############################################################################
 
 ###############################################################################
@@ -282,6 +511,15 @@ union OrganizationInvitationCreateResult =
 
 union OrganizationInvitationAcceptResult = Organization | OrganizationNotFound
 
+type OrganizationInvitationRejected {
+  id: ID!
+}
+
+union OrganizationInvitationRejectResult =
+    OrganizationInvitationRejected
+  | OrganizationNotFound
+  | OrganizationInvitationNotFound
+
 type OrganizationInvitationDeleted {
   id: ID!
 }
@@ -303,6 +541,9 @@ extend type Mutation {
   ): OrganizationInvitationAcceptResult
     @canAccessInvitation
     @trackOperation(eventName: "Organization invitation accept")
+  organizationInvitationReject(
+    invitationId: ID!
+  ): OrganizationInvitationRejectResult @canAccessInvitation
   organizationInvitationDelete(
     invitationId: ID!
   ): OrganizationInvitationDeleteResult @hasRole(role: ADMIN)
@@ -315,6 +556,9 @@ extend type Mutation {
 ###############################################################################
 ### Tool management
 ###############################################################################
+
+directive @canManageTool on FIELD_DEFINITION
+directive @canPushTool on FIELD_DEFINITION
 
 type Tool {
   id: ID!
@@ -339,7 +583,7 @@ type PublicTool {
 
 extend type Query {
   publicTools: [PublicTool!]
-  tool(id: ID!): Tool!
+  tool(id: ID!): Tool! @canManageTool
   tools: [Tool!]! @hasRole(role: AUTHENTICATED)
 }
 
@@ -361,9 +605,14 @@ union ToolDeleteResult = ToolDeleteSuccess | ToolDeleteFailure
 extend type Mutation {
   toolCreate(input: NewTool!): Tool!
     @trackToolOperation(eventName: "App Create")
-  toolPublish(id: ID!): Tool! @trackToolOperation(eventName: "App Publish")
-  toolUnpublish(id: ID!): Tool! @trackToolOperation(eventName: "App Unpublish")
+  toolPublish(id: ID!): Tool!
+    @canManageTool
+    @trackToolOperation(eventName: "App Publish")
+  toolUnpublish(id: ID!): Tool!
+    @canManageTool
+    @trackToolOperation(eventName: "App Unpublish")
   toolDelete(id: ID!): ToolDeleteResult!
+    @canManageTool
     @trackToolOperation(eventName: "App Delete")
 }
 
@@ -399,7 +648,11 @@ type AppDeployment {
   id: ID!
   name: String!
   current: AppDeploymentVersion
-  sharedURL: String
+  sharedURL: String @canManageApp
+  apiURL: String
+  apiDocsPath: String
+  mcpURL: String
+  mcpPath: String
 }
 
 type AppDeploymentResourceUsageDataPoint {
@@ -427,6 +680,7 @@ type AppDeployLogEntryConnection {
   edges: [AppDeployLogEntry!]!
   pageInfo: PageInfo!
 }
+
 type AppVersionDocumentationFile {
   filename: String!
   contentBase64: String!
@@ -521,6 +775,15 @@ type AppDeleted {
   organizationSlug: String
 }
 
+type AppHasActiveSubscriptions {
+  appSlug: String!
+  activeSubscriptionsCount: Int!
+  activeSubscriptionOffersCount: Int!
+  activeStandingOffersCount: Int!
+}
+
+union AppDeleteResult = AppDeleted | AppHasActiveSubscriptions
+
 input AppDeleteInput {
   appSlug: String!
   organizationSlug: String!
@@ -549,7 +812,8 @@ input AppWorkloadsInput {
 
 extend type Query {
   app(organizationSlug: String!, appSlug: String!): App @hasRole(role: USER)
-  appWorkloads(appID: ID!, input: AppWorkloadsInput): [AppDeploymentWorkload!]! @canManageApp
+  appWorkloads(appID: ID!, input: AppWorkloadsInput): [AppDeploymentWorkload!]!
+    @canManageApp
 }
 
 extend type Mutation {
@@ -574,7 +838,9 @@ extend type Mutation {
     organizationSlug: String!
     appData: AppDescriptionUpdateInput!
   ): App @hasRole(role: ADMIN)
-  appDelete(input: AppDeleteInput!): AppDeleted! @canManageApp
+  appDelete(input: AppDeleteInput!): AppDeleteResult!
+    @canManageApp
+    @trackAppOperation(eventName: "App Delete")
   appDeployHeartbeat(deployID: ID!): AppDeploymentHeartbeat!
     @canUseApp
     @trackAppUseOperation
@@ -593,6 +859,104 @@ extend type Mutation {
     @canManageApp
     @trackAppOperation(eventName: "App Unshare")
 }
+
+type Subscription {
+  appDeployEvents(appDeploymentVersionID: ID!): AppDeployEvent! @canManageApp
+  appDeployLogs(input: AppDeployLogsInput!): AppDeployLogEntry! @canManageApp
+}
+
+###############################################################################
+### End of App management
+###############################################################################
+
+###############################################################################
+### App session management
+###############################################################################
+
+enum AppSessionAccessType {
+  OWNER
+  SUBSCRIPTION
+  SHARED
+}
+
+type AppSession {
+  id: ID!
+  app: App!
+  userId: ID!
+  userEmail: String
+  accessType: AppSessionAccessType!
+  startTime: Time!
+  endTime: Time
+  ownerOrganization: String!
+}
+
+type AppSessionEdge {
+  node: AppSession!
+  cursor: ID!
+}
+
+type AppSessionConnection {
+  edges: [AppSessionEdge!]!
+  pageInfo: PageInfo!
+}
+
+input AppSessionsFilterInput {
+  organizationSlug: String
+  appSlug: String
+  userId: ID
+  accessType: AppSessionAccessType
+  startTimeFrom: Time
+  startTimeTo: Time
+  onlyActive: Boolean # if true, only where endTime is null
+}
+
+input OrganizationAppSessionsFilterInput {
+  appSlug: String
+  userId: ID
+  accessType: AppSessionAccessType
+  startTimeFrom: Time
+  startTimeTo: Time
+  onlyActive: Boolean # if true, only where endTime is null
+}
+
+type AppSessionStarted {
+  sessionId: ID!
+}
+
+extend type Organization {
+  appSessions(
+    after: ID
+    first: Int
+    filter: OrganizationAppSessionsFilterInput
+  ): AppSessionConnection! @hasRole(role: ADMIN)
+}
+
+extend type Query {
+  appSessions(
+    after: ID
+    first: Int
+    filter: AppSessionsFilterInput
+  ): AppSessionConnection! @isNumerousEmployee
+}
+
+extend type Subscription {
+  appSession(deployId: ID!, sessionId: ID!): AppSessionStarted! @canManageApp
+
+  subscriptionAppSession(
+    subscriptionId: ID!
+    sessionId: ID!
+  ): AppSessionStarted! @canAccessSubscription
+
+  sharedAppSession(
+    sharedUrlId: ID!
+    sessionId: ID!
+    userId: ID!
+  ): AppSessionStarted!
+}
+
+###############################################################################
+### End of App session management
+###############################################################################
 
 ###############################################################################
 ### Workload management (types)
@@ -711,18 +1075,13 @@ extend type Mutation {
   ): TaskInstance! @canManageTaskInstance
 }
 
-###############################################################################
-### End of Task management
-###############################################################################
-
-type Subscription {
-  appDeployEvents(appDeploymentVersionID: ID!): AppDeployEvent!
-  appDeployLogs(input: AppDeployLogsInput!): AppDeployLogEntry!
+extend type Subscription {
   taskInstanceLogs(input: TaskInstanceLogsInput!): WorkloadLogEntry!
+    @canManageTaskInstance
 }
 
 ###############################################################################
-### End of App management
+### End of Task management
 ###############################################################################
 
 ###############################################################################
@@ -741,13 +1100,19 @@ enum SubscriptionOfferStatus {
   WITHDRAWN
   REJECTED
   PENDING
+  EXPIRED
+}
+
+enum StandingOfferStatus {
+  ACTIVE
+  CANCELLED
 }
 
 enum AppSubscriptionStatus {
   ACTIVE
   WITHDRAWN
   EXPIRED
-  CANCELED
+  CANCELLED
 }
 
 type AppSubscription {
@@ -759,6 +1124,7 @@ type AppSubscription {
   createdAt: Time!
   expiresAt: Time
   monthlyPriceUSD: Decimal
+  name: String
 }
 
 type PaymentConfiguration {
@@ -771,8 +1137,21 @@ type SubscriptionOffer {
   email: String!
   name: String!
   app: App!
+  createdAt: Time!
   offeringOrganization: Organization!
   status: SubscriptionOfferStatus!
+  message: String!
+  payment: PaymentConfiguration
+  expiresAt: Time
+}
+
+type StandingOffer {
+  id: ID!
+  name: String!
+  app: App!
+  createdAt: Time!
+  offeringOrganization: Organization!
+  status: StandingOfferStatus!
   message: String!
   payment: PaymentConfiguration
 }
@@ -788,6 +1167,14 @@ input SubscriptionOfferInput {
   name: String
   message: String
   payment: PaymentConfigurationInput # subscription offer is free if no payment config
+  expiresAt: Time
+}
+
+input StandingOfferInput {
+  appSlug: String!
+  name: String
+  message: String
+  payment: PaymentConfigurationInput
 }
 
 type SubscriptionOfferNotFound {
@@ -795,6 +1182,10 @@ type SubscriptionOfferNotFound {
 }
 
 type SubscriptionOfferInvalidStatus {
+  id: ID!
+}
+
+type SubscriptionAlreadyExists {
   id: ID!
 }
 
@@ -818,23 +1209,30 @@ type OrganizationHasNoPaymentAccount {
   organizationID: ID!
 }
 
-type SubscriptionOfferInvalidMonthlyPriceUSD {
+type OfferInvalidMonthlyPriceUSD {
   monthlyPriceUSD: Decimal!
 }
 
-type SubscriptionOfferInvalidTrialDays {
+type OfferInvalidTrialDays {
   trialDays: Int!
   maxTrialDays: Int!
+}
+
+type OfferInvalidExpiresAt {
+  expiresAt: Time!
 }
 
 union SubscriptionOfferCreateResult =
     SubscriptionOffer
   | InvalidEmail
   | OrganizationHasNoPaymentAccount
-  | SubscriptionOfferInvalidMonthlyPriceUSD
-  | SubscriptionOfferInvalidTrialDays
+  | OfferInvalidMonthlyPriceUSD
+  | OfferInvalidTrialDays
+  | OfferInvalidExpiresAt
 
 union SubscriptionOfferResult = SubscriptionOffer | SubscriptionOfferNotFound
+
+union StandingOfferResult = StandingOffer | SubscriptionOfferNotFound
 
 union SubscriptionOfferAcceptResult =
     AppSubscription
@@ -858,9 +1256,24 @@ union AppSubscriptionCancelResult =
   | AppSubscriptionNotFound
   | AppSubscriptionInvalidStatus
 
+union StandingOfferCreateResult =
+    StandingOffer
+  | OrganizationHasNoPaymentAccount
+  | OfferInvalidMonthlyPriceUSD
+  | OfferInvalidTrialDays
+
+union StandingOfferAcceptResult =
+    AppSubscription
+  | OrganizationMissingPaymentMethod
+  | SubscriptionOfferCheckoutSession
+  | SubscriptionOfferNotFound
+  | SubscriptionOfferInvalidStatus
+  | SubscriptionAlreadyExists
+
 extend type Organization {
   outboundSubscriptionOffers: [SubscriptionOffer!]! @hasRole(role: ADMIN)
   outboundSubscriptions: [AppSubscription!]! @hasRole(role: ADMIN)
+  standingOffers: [StandingOffer!]! @hasRole(role: ADMIN)
 }
 
 extend type App {
@@ -871,6 +1284,7 @@ extend type Query {
   subscription(subscriptionId: ID!): AppSubscription! @canAccessSubscription
   subscriptionOffer(subscriptionOfferId: ID!): SubscriptionOfferResult!
     @canAccessSubscriptionOffer
+  standingOffer(standingOfferId: ID!): StandingOfferResult!
 }
 
 extend type Mutation {
@@ -885,6 +1299,7 @@ extend type Mutation {
     organizationId: ID!
   ): SubscriptionOfferAcceptResult!
     @canAccessSubscriptionOffer
+    @hasRole(role: ADMIN)
     @trackSubscriptionOperation(eventName: "Subscription Offer Accept")
   subscriptionOfferReject(
     subscriptionOfferId: ID!
@@ -896,6 +1311,24 @@ extend type Mutation {
   ): SubscriptionOfferWithdraw!
     @canAccessSubscriptionOffer
     @trackSubscriptionOperation(eventName: "Subscription Offer Withdraw")
+  standingOfferCreate(
+    input: StandingOfferInput!
+    organizationId: ID!
+  ): StandingOfferCreateResult!
+    @hasRole(role: ADMIN)
+    @trackSubscriptionOperation(eventName: "Standing Offer Create")
+  standingOfferAccept(
+    standingOfferId: ID!
+    organizationId: ID!
+  ): StandingOfferAcceptResult!
+    @hasRole(role: ADMIN)
+    @trackSubscriptionOperation(eventName: "Standing Offer Accept")
+  standingOfferCancel(
+    standingOfferId: ID!
+    organizationId: ID!
+  ): StandingOfferResult!
+    @hasRole(role: ADMIN)
+    @trackSubscriptionOperation(eventName: "Standing Offer Cancel")
   subscriptionCancelInbound(subscriptionId: ID!): AppSubscriptionCancelResult!
     @canManageInboundSubscription
     @trackSubscriptionOperation(eventName: "Subscription Cancel Inbound")
@@ -927,7 +1360,7 @@ extend type Query {
 }
 
 ###############################################################################
-### Releases
+### End of Releases
 ###############################################################################
 
 ###############################################################################
@@ -951,6 +1384,8 @@ extend type Mutation {
 ###############################################################################
 ### Job management
 ###############################################################################
+
+directive @canManageJob on FIELD_DEFINITION
 
 type Job {
   id: ID!
@@ -989,12 +1424,12 @@ enum ToolHashType {
 
 extend type Query {
   job(toolHash: ID!, hashType: ToolHashType!): Job
-  jobsByTool(id: ID!): [Job!]!
+  jobsByTool(id: ID!): [Job!]! @canManageTool
 }
 
 extend type Mutation {
   jobStart(toolHash: ID!, hashType: ToolHashType!): Job! @trackToolUseOperation
-  jobStop(id: ID!): StopJobPayload!
+  jobStop(id: ID!): StopJobPayload! @canManageJob
   jobHeartbeat(id: ID!): JobHeartbeatResult!
 }
 
@@ -1035,6 +1470,7 @@ input BuildPushInput {
 
 extend type Mutation {
   buildPush(file: Upload!, id: ID!, input: BuildPushInput): buildConfiguration!
+    @canPushTool
     @trackOperation(eventName: "App Push")
 }
 
@@ -1043,7 +1479,7 @@ extend type Subscription {
 }
 
 extend type Subscription {
-  deployEvents(toolID: ID!): BuildEvent!
+  deployEvents(toolID: ID!): BuildEvent! @canManageTool
 }
 
 ###############################################################################
@@ -1060,7 +1496,7 @@ type LogMessage {
 }
 
 extend type Subscription {
-  logs(appId: ID!): LogMessage!
+  logs(appId: ID!): LogMessage! @canManageTool
 }
 
 ###############################################################################
@@ -1068,7 +1504,7 @@ extend type Subscription {
 ###############################################################################
 
 ###############################################################################
-## Paginiation
+## Pagination
 ###############################################################################
 
 type PageInfo {
@@ -1126,7 +1562,7 @@ union CollectionCreateResult =
   | CollectionOrganizationMismatch
 
 extend type Query {
-  collection(id: ID!): CollectionResult
+  collection(id: ID!): CollectionResult @canAccessCollection
 }
 
 extend type Mutation {
@@ -1369,5 +1805,110 @@ extend type Query {
 }
 
 ###############################################################################
-### Version check end
+### End of Version check
+###############################################################################
+
+###############################################################################
+### App API keys
+###############################################################################
+
+directive @canManageAppAPIKey on FIELD_DEFINITION
+
+type AppAPIKey {
+  id: ID!
+  name: String!
+  secret: String!
+}
+
+type AppAPIKeyAlreadyExists {
+  name: String!
+}
+
+type AppAPIKeyInvalidName {
+  name: String!
+  reason: String!
+}
+
+extend type AppDeployment {
+  apiKeys: [AppAPIKey]! @canManageApp
+}
+
+extend type AppSubscription {
+  apiKeys: [AppAPIKey]!
+}
+
+union AppAPIKeyCreateResult =
+    AppAPIKey
+  | AppAPIKeyAlreadyExists
+  | AppAPIKeyInvalidName
+
+union appAPIKeyRenameResult = AppAPIKey | AppAPIKeyInvalidName
+
+extend type Mutation {
+  appDeploymentAPIKeyCreate(
+    deployID: ID!
+    name: String!
+  ): AppAPIKeyCreateResult! @canManageApp
+  appSubscriptionAPIKeyCreate(
+    subscriptionId: ID!
+    name: String!
+  ): AppAPIKeyCreateResult! @canManageInboundSubscription
+  appAPIKeyRename(id: ID!, name: String!): appAPIKeyRenameResult!
+    @canManageAppAPIKey
+  appAPIKeyRevoke(id: ID!): AppAPIKey! @canManageAppAPIKey
+}
+
+###############################################################################
+### End of App API keys
+###############################################################################
+
+###############################################################################
+### Numerous internal
+###############################################################################
+
+directive @isNumerousEmployee on FIELD_DEFINITION
+
+input PlatformMailInput {
+  sendGridTemplateID: String!
+  emailCategory: EmailNotificationCategory!
+  userType: Role!
+  testMail: Boolean
+}
+
+type PlatformMail {
+  sendGridTemplateID: String!
+  emailCategory: EmailNotificationCategory!
+  userType: Role!
+  testMail: Boolean
+  to: [String!]!
+}
+
+input OrganizationTierChangeInput {
+  organizationSlug: String!
+  tierId: ID!
+  expiresAt: Time
+}
+
+input FeedbackInput {
+  message: String!
+  whiteLabelConfigID: String
+}
+
+type FeedbackResult {
+  email: String!
+}
+
+union OrganizationTierChangeResult = Organization | OrganizationNotFound
+
+extend type Mutation {
+  sendPlatformMail(input: PlatformMailInput!): PlatformMail @isNumerousEmployee
+  organizationTierChange(
+    input: OrganizationTierChangeInput!
+  ): OrganizationTierChangeResult! @isNumerousEmployee
+  sendFeedback(input: FeedbackInput): FeedbackResult!
+    @hasRole(role: AUTHENTICATED)
+}
+
+###############################################################################
+### End of Numerous internal
 ###############################################################################
