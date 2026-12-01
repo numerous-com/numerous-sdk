@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Generator
+from typing import TYPE_CHECKING
 
 from numerous.collections._client import CollectionDocumentIdentifier, Tag
 from numerous.collections.document_reference import DocumentReference
@@ -11,6 +11,8 @@ from numerous.collections.file_reference import FileReference
 
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
+
     from numerous.collections._client import Client, CollectionFileIdentifier
 
 
