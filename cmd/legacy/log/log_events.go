@@ -43,15 +43,18 @@ func logsSubscription(client SubscriptionClient, out io.Writer, appID string, ti
 	var sub LogsSubscription
 	variables := map[string]any{"appId": graphql.ID(appID)}
 
+	var handlerError error
 	_, err := client.Subscribe(&sub, variables, func(dataValue []byte, err error) error {
 		// println("got logs event:", string(dataValue), ", ", err)
 		if err != nil {
-			return err
+			handlerError = err
+			return graphql.ErrSubscriptionStopped
 		}
 		var data LogsSubscription
 
 		if err := json.Unmarshal(dataValue, &data); err != nil {
-			return err
+			handlerError = err
+			return graphql.ErrSubscriptionStopped
 		}
 		processLogEntry(data, out, timestamps, verbose)
 
@@ -61,7 +64,12 @@ func logsSubscription(client SubscriptionClient, out io.Writer, appID string, ti
 		return err
 	}
 
-	return client.Run()
+	err = client.Run()
+	if handlerError != nil {
+		return handlerError
+	}
+
+	return err
 }
 
 func processLogEntry(entry LogsSubscription, out io.Writer, timestamps, verbose bool) {
@@ -87,7 +95,7 @@ func printVerbose(out io.Writer, entry LogEntry, timestamps, verbose bool) {
 
 func getClient() SubscriptionClient {
 	var previousError error
-	client := gql.NewSubscriptionClient()
+	client := gql.NewSubscriptionClient().WithSyncMode(true)
 	client = client.OnError(func(sc *graphql.SubscriptionClient, err error) error {
 		if previousError != nil {
 			output.PrintError(
