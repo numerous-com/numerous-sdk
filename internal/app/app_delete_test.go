@@ -114,4 +114,66 @@ func TestAppDelete(t *testing.T) {
 
 		assert.NoError(t, err)
 	})
+
+	t.Run("given app has active subscriptions then it returns error with counts", func(t *testing.T) {
+		doer := test.MockDoer{}
+		c := test.CreateTestGQLClient(t, &doer)
+		s := New(c, nil, nil)
+
+		respBody := `
+			{
+				"data": {
+					"appDelete": {
+						"__typename": "AppHasActiveSubscriptions",
+						"activeSubscriptionsCount": 1,
+						"activeSubscriptionOffersCount": 2,
+						"activeStandingOffersCount": 3
+					}
+				}
+			}
+		`
+		resp := test.JSONResponse(respBody)
+		doer.On("Do", mock.Anything).Return(resp, nil)
+
+		input := DeleteAppInput{
+			OrganizationSlug: "organization-slug",
+			AppSlug:          "app-slug",
+		}
+		err := s.Delete(context.TODO(), input)
+
+		var activeSubsErr *AppHasActiveSubscriptionsError
+		if assert.ErrorAs(t, err, &activeSubsErr) {
+			assert.Equal(t, &AppHasActiveSubscriptionsError{
+				ActiveSubscriptionsCount:      1,
+				ActiveSubscriptionOffersCount: 2,
+				ActiveStandingOffersCount:     3,
+			}, activeSubsErr)
+		}
+	})
+
+	t.Run("given unexpected result type then it returns unexpected type error", func(t *testing.T) {
+		doer := test.MockDoer{}
+		c := test.CreateTestGQLClient(t, &doer)
+		s := New(c, nil, nil)
+
+		respBody := `
+			{
+				"data": {
+					"appDelete": {
+						"__typename": "SomeFutureResult"
+					}
+				}
+			}
+		`
+		resp := test.JSONResponse(respBody)
+		doer.On("Do", mock.Anything).Return(resp, nil)
+
+		input := DeleteAppInput{
+			OrganizationSlug: "organization-slug",
+			AppSlug:          "app-slug",
+		}
+		err := s.Delete(context.TODO(), input)
+
+		assert.ErrorIs(t, err, ErrUnexpectedType)
+	})
 }

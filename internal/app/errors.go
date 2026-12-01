@@ -28,11 +28,15 @@ func convertErrors(err error) error {
 }
 
 func PrintAppError(err error, ai appident.AppIdentifier) {
+	var activeSubsErr *AppHasActiveSubscriptionsError
+
 	switch {
 	case errors.Is(err, ErrAccessDenied):
 		PrintErrorAccessDenied(ai)
 	case errors.Is(err, ErrAppNotFound):
 		PrintErrorAppNotFound(ai)
+	case errors.As(err, &activeSubsErr):
+		PrintErrorAppHasActiveSubscriptions(ai, activeSubsErr)
 	default:
 		output.PrintErrorDetails("Error occurred for app \"%s/%s\"", err, ai.OrganizationSlug, ai.AppSlug)
 	}
@@ -43,6 +47,16 @@ func PrintErrorAppNotFound(ai appident.AppIdentifier) {
 		"App not found",
 		"The app \"%s/%s\" cannot be found. Did you specify the correct organization and app slug?",
 		ai.OrganizationSlug, ai.AppSlug,
+	)
+}
+
+func PrintErrorAppHasActiveSubscriptions(ai appident.AppIdentifier, err *AppHasActiveSubscriptionsError) {
+	output.PrintError(
+		"App not deleted",
+		"The app \"%s/%s\" has %d active subscriptions, %d subscription offers and %d standing offers. "+
+			"They must be cancelled or withdrawn in the web app before the app can be deleted.",
+		ai.OrganizationSlug, ai.AppSlug,
+		err.ActiveSubscriptionsCount, err.ActiveSubscriptionOffersCount, err.ActiveStandingOffersCount,
 	)
 }
 
