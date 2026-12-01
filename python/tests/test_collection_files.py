@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import MagicMock, Mock, call, patch
 
 import pytest
 import requests
@@ -516,9 +516,10 @@ def test_save_does_not_retry_client_error(
     forbidden = MagicMock(status_code=403)
     forbidden.raise_for_status.side_effect = requests.HTTPError("403")
     mock_put.return_value = forbidden
+    file = _saved_file(gql, client)
 
     with pytest.raises(requests.HTTPError):
-        _saved_file(gql, client).save(TEST_FILE_BYTES_CONTENT)
+        file.save(TEST_FILE_BYTES_CONTENT)
 
     mock_put.assert_called_once()
     no_backoff.assert_not_called()
@@ -528,12 +529,29 @@ def test_save_raises_after_last_attempt_times_out(
     mock_put: MagicMock, no_backoff: MagicMock, gql: Mock, client: GraphQLClient
 ) -> None:
     mock_put.side_effect = requests.Timeout("timed out")
+    file = _saved_file(gql, client)
 
     with pytest.raises(requests.Timeout):
-        _saved_file(gql, client).save(TEST_FILE_BYTES_CONTENT)
+        file.save(TEST_FILE_BYTES_CONTENT)
+
+    assert mock_put.call_count == _FILE_TRANSFER_ATTEMPTS_
+    assert no_backoff.call_args_list == [call(1.0), call(2.0)]
+
+
+def test_save_raises_status_error_after_last_attempt_returns_transient_status(
+    mock_put: MagicMock, no_backoff: MagicMock, gql: Mock, client: GraphQLClient
+) -> None:
+    unavailable = MagicMock(status_code=503)
+    unavailable.raise_for_status.side_effect = requests.HTTPError("503")
+    mock_put.return_value = unavailable
+    file = _saved_file(gql, client)
+
+    with pytest.raises(requests.HTTPError):
+        file.save(TEST_FILE_BYTES_CONTENT)
 
     assert mock_put.call_count == _FILE_TRANSFER_ATTEMPTS_
     assert no_backoff.call_count == _FILE_TRANSFER_ATTEMPTS_ - 1
+    unavailable.raise_for_status.assert_called_once()
 
 
 @pytest.mark.usefixtures("no_backoff")

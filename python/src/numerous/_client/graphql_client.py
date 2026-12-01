@@ -143,19 +143,16 @@ def _transfer_with_retries(
         requests.Timeout: The last attempt timed out.
 
     """
-    for attempt in range(1, _FILE_TRANSFER_ATTEMPTS_ + 1):
-        last = attempt == _FILE_TRANSFER_ATTEMPTS_
+    for attempt in range(_FILE_TRANSFER_ATTEMPTS_ - 1):
         try:
             response = send()
         except (requests.ConnectionError, requests.Timeout):
-            if last:
-                raise
+            pass
         else:
-            if last or response.status_code not in _FILE_TRANSFER_RETRY_STATUSES_:
+            if response.status_code not in _FILE_TRANSFER_RETRY_STATUSES_:
                 return response
-        time.sleep(_FILE_TRANSFER_BACKOFF_SECONDS_ * 2 ** (attempt - 1))
-    msg = "unreachable"  # pragma: no cover
-    raise AssertionError(msg)  # pragma: no cover
+        time.sleep(_FILE_TRANSFER_BACKOFF_SECONDS_ * 2**attempt)
+    return send()
 
 
 class GraphQLClient:
