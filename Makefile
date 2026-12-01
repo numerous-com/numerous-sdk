@@ -118,8 +118,8 @@ cli-build:
 cli-lint:
 	@echo "-- Running CLI linters"
 	$(create_version_txt_cmd)
+	golangci-lint fmt
 	golangci-lint run
-	gofumpt -l -w .
 
 cli-test:
 	@echo "-- Running CLI tests"

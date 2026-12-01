@@ -32,6 +32,8 @@ linters:
 issues:
   max-same-issues: 10
 formatters:
+  enable:
+    - gofumpt
   exclusions:
     generated: lax
     paths:

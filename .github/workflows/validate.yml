@@ -164,17 +164,6 @@ jobs:
         with:
           version: v2.15.0
           args: --verbose
-      - name: Install gofumpt
-        run: go install mvdan.cc/gofumpt@v0.12.0
-      - name: Check gofumpt formatting
-        shell: bash
-        run: |
-          unformatted_files=$(gofumpt -l .)
-          if [[ "$unformatted_files" != "" ]]; then
-            echo "Some files do not adhere to gofumpt formatting:"
-            echo "$unformatted_files"
-            exit 1
-          fi
 
   test-cli:
     name: Unit test CLI

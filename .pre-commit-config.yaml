@@ -40,10 +40,6 @@ repos:
         stages: [pre-commit, pre-push]
         types: [go]
         entry: bash -c 'golangci-lint run --allow-parallel-runners'
-  - repo: https://github.com/Bahjat/pre-commit-golang
-    rev: v1.0.3
-    hooks:
-      - id: gofumpt
   - repo: local
     hooks:
       - id: go-test
