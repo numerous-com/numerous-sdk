@@ -14,6 +14,7 @@ dependencies = [
     "pydantic>=2.9.0,<3.0.0",
     "websockets>=0.11",
     "pathspec",
+    "packaging>=22.0",
 ]
 
 [project.optional-dependencies]
