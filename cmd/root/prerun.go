@@ -66,6 +66,12 @@ func commandRequiresAuthentication(invokedCommandName string) bool {
 		"numerous app share",
 		"numerous app unshare",
 		"numerous status",
+		"numerous task list",
+		"numerous task instances",
+		"numerous task instance create",
+		"numerous task instance get",
+		"numerous task instance logs",
+		"numerous task instance stop",
 	}
 
 	for _, cmd := range commandsWithAuthRequired {

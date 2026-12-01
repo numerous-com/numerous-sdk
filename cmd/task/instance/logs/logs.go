@@ -10,7 +10,7 @@ import (
 )
 
 type taskLogsService interface {
-	TaskInstanceLogs(input app.TaskInstanceLogsInput) (chan app.WorkloadLogEntry, error)
+	TaskInstanceLogs(input app.TaskInstanceLogsInput) (chan app.WorkloadLogEntry, chan error, error)
 }
 
 type taskLogsInput struct {
@@ -32,8 +32,9 @@ func taskLogs(ctx context.Context, service taskLogsService, input taskLogsInput)
 		Follow:     input.follow,
 	}
 
-	ch, err := service.TaskInstanceLogs(serviceInput)
+	ch, errCh, err := service.TaskInstanceLogs(serviceInput)
 	if err != nil {
+		printTaskLogsError(err)
 		return err
 	}
 
@@ -41,6 +42,11 @@ func taskLogs(ctx context.Context, service taskLogsService, input taskLogsInput)
 		select {
 		case entry, ok := <-ch:
 			if !ok {
+				if err := <-errCh; err != nil {
+					printTaskLogsError(err)
+					return err
+				}
+
 				return nil
 			}
 			input.printer(entry)
@@ -48,6 +54,10 @@ func taskLogs(ctx context.Context, service taskLogsService, input taskLogsInput)
 			return nil
 		}
 	}
+}
+
+func printTaskLogsError(err error) {
+	output.PrintErrorDetails("Error reading task instance logs", err)
 }
 
 func TimestampPrinter(entry app.WorkloadLogEntry) {

@@ -4,9 +4,48 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "numerous"
+description = "SDK and CLI for deploying, sharing and managing Python apps on the Numerous platform"
 readme = "docs/README.md"
 version = "0.51.2"
-classifiers = ["Programming Language :: Python :: 3"]
+requires-python = ">=3.9"
+authors = [{ name = "Numerous ApS", email = "support@numerous.com" }]
+keywords = [
+    "numerous",
+    "sdk",
+    "cli",
+    "apps",
+    "data-apps",
+    "deployment",
+    "hosting",
+    "paas",
+    "saas",
+    "cloud-computing",
+    "streamlit",
+    "marimo",
+    "panel",
+    "dash",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Framework :: Dash",
+    "Framework :: FastAPI",
+    "Framework :: Flask",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
+]
 dependencies = [
     "typing-extensions>=4.12.2",
     "requests>=2.32.3",
@@ -14,6 +53,7 @@ dependencies = [
     "pydantic>=2.9.0,<3.0.0",
     "websockets>=0.11",
     "pathspec",
+    "packaging>=22.0",
 ]
 
 [project.optional-dependencies]
@@ -21,7 +61,7 @@ dev = [
     "pre-commit",
     "pytest==8.3.2",
     "pytest-asyncio==0.24.0",
-    "freezegun==1.4.0",
+    "freezegun==1.5.5",
     "ruff==0.6.4",
     "mypy==1.11.2",
     "types-requests>=2.32.0",
@@ -47,10 +87,17 @@ dev = [
     "flask",
     "fastapi",
     "marimo",
-    "streamlit",
+    "streamlit>=1.37",
     "dash",
     "panel",
 ]
+
+[project.urls]
+Homepage = "https://www.numerous.com"
+Documentation = "https://www.numerous.com/docs"
+Repository = "https://github.com/numerous-com/numerous-sdk"
+Issues = "https://github.com/numerous-com/numerous-sdk/issues"
+Changelog = "https://github.com/numerous-com/numerous-sdk/blob/main/CHANGELOG.md"
 
 [project.scripts]
 numerous = "numerous._cli:main"

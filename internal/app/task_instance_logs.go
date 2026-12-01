@@ -22,19 +22,22 @@ type TaskInstanceLogsSubscription struct {
 	TaskInstanceLogs WorkloadLogEntry `graphql:"taskInstanceLogs(input: {taskInstanceID: $taskInstanceID, tail: $tail, follow: $follow})"`
 }
 
-func (s *Service) TaskInstanceLogs(input TaskInstanceLogsInput) (chan WorkloadLogEntry, error) {
+func (s *Service) TaskInstanceLogs(input TaskInstanceLogsInput) (chan WorkloadLogEntry, chan error, error) {
 	ch := make(chan WorkloadLogEntry)
 
+	var handlerError error
 	handler := func(message []byte, err error) error {
 		if err != nil {
-			return err
+			handlerError = convertErrors(err)
+			return graphql.ErrSubscriptionStopped
 		}
 
 		var value TaskInstanceLogsSubscription
 
 		err = jsonutil.UnmarshalGraphQL(message, &value)
 		if err != nil {
-			return err
+			handlerError = err
+			return graphql.ErrSubscriptionStopped
 		}
 
 		ch <- value.TaskInstanceLogs
@@ -49,13 +52,22 @@ func (s *Service) TaskInstanceLogs(input TaskInstanceLogsInput) (chan WorkloadLo
 
 	_, err := s.subscription.Subscribe(&TaskInstanceLogsSubscription{}, vars, handler, graphql.OperationName("CLITaskInstanceLogs"))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
+	// errCh is closed before ch, so receivers can read it once ch is closed.
+	errCh := make(chan error, 1)
 	go func() {
 		defer close(ch)
-		s.subscription.Run() // nolint:errcheck
+		defer close(errCh)
+
+		err := s.subscription.Run()
+		if handlerError != nil {
+			errCh <- handlerError
+		} else if err != nil {
+			errCh <- err
+		}
 	}()
 
-	return ch, nil
+	return ch, errCh, nil
 }

@@ -3,6 +3,7 @@ package logs
 import (
 	"context"
 	"errors"
+	"io"
 	"testing"
 	"time"
 
@@ -64,7 +65,7 @@ func TestLogs(t *testing.T) {
 		closedCh := make(chan app.AppDeployLogEntry)
 		close(closedCh)
 		apps := &AppServiceMock{}
-		apps.On("AppDeployLogs", ai, (*int)(nil), true).Return(closedCh, nil)
+		apps.On("AppDeployLogs", ai, (*int)(nil), true).Return(closedCh, test.ErrorChan(nil), nil)
 
 		err := logs(context.TODO(), apps, logsInput{appDir: "", orgSlug: orgSlug, appSlug: appSlug, tail: 0, follow: true, printer: dummyPrinter})
 
@@ -79,7 +80,7 @@ func TestLogs(t *testing.T) {
 		close(closedCh)
 		apps := &AppServiceMock{}
 		ai := appident.AppIdentifier{OrganizationSlug: "organization-slug-in-manifest", AppSlug: "app-slug-in-manifest"}
-		apps.On("AppDeployLogs", ai, (*int)(nil), true).Return(closedCh, nil)
+		apps.On("AppDeployLogs", ai, (*int)(nil), true).Return(closedCh, test.ErrorChan(nil), nil)
 
 		err := logs(context.TODO(), apps, logsInput{appDir: appDir, orgSlug: "", appSlug: "", tail: 0, follow: true, printer: dummyPrinter})
 
@@ -90,7 +91,7 @@ func TestLogs(t *testing.T) {
 	t.Run("it stops when context is cancelled", func(t *testing.T) {
 		ch := make(chan app.AppDeployLogEntry)
 		apps := &AppServiceMock{}
-		apps.On("AppDeployLogs", ai, (*int)(nil), true).Return(ch, nil)
+		apps.On("AppDeployLogs", ai, (*int)(nil), true).Return(ch, test.ErrorChan(nil), nil)
 
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
@@ -106,17 +107,32 @@ func TestLogs(t *testing.T) {
 	t.Run("given app service returns error, it returns the error", func(t *testing.T) {
 		var nilChan chan app.AppDeployLogEntry = nil
 		apps := &AppServiceMock{}
-		apps.On("AppDeployLogs", ai, (*int)(nil), true).Return(nilChan, testError)
+		apps.On("AppDeployLogs", ai, (*int)(nil), true).Return(nilChan, (chan error)(nil), testError)
 
 		err := logs(context.TODO(), apps, logsInput{appDir: "", orgSlug: orgSlug, appSlug: appSlug, tail: 0, follow: true, printer: dummyPrinter})
 
 		assert.ErrorIs(t, err, testError)
 	})
 
+	t.Run("given subscription error then it prints and returns the error", func(t *testing.T) {
+		closedCh := make(chan app.AppDeployLogEntry)
+		close(closedCh)
+		apps := &AppServiceMock{}
+		apps.On("AppDeployLogs", ai, (*int)(nil), true).Return(closedCh, test.ErrorChan(app.ErrAccessDenied), nil)
+
+		stdoutR, err := test.RunEWithPatchedStdout(t, func() error {
+			return logs(context.TODO(), apps, logsInput{appDir: "", orgSlug: orgSlug, appSlug: appSlug, tail: 0, follow: true, printer: dummyPrinter})
+		})
+
+		assert.ErrorIs(t, err, app.ErrAccessDenied)
+		output, _ := io.ReadAll(stdoutR)
+		assert.Contains(t, string(output), "Access denied.")
+	})
+
 	t.Run("prints expected entries", func(t *testing.T) {
 		ch := make(chan app.AppDeployLogEntry)
 		apps := &AppServiceMock{}
-		apps.On("AppDeployLogs", ai, (*int)(nil), true).Return(ch, nil)
+		apps.On("AppDeployLogs", ai, (*int)(nil), true).Return(ch, test.ErrorChan(nil), nil)
 
 		entry1 := app.AppDeployLogEntry{Timestamp: time.Date(2024, time.March, 1, 1, 1, 1, 1, time.UTC)}
 		entry2 := app.AppDeployLogEntry{Timestamp: time.Date(2024, time.March, 1, 2, 2, 2, 2, time.UTC)}
@@ -141,7 +157,7 @@ func TestLogs(t *testing.T) {
 		close(closedCh)
 		apps := &AppServiceMock{}
 		tail := 100
-		apps.On("AppDeployLogs", ai, &tail, false).Return(closedCh, nil)
+		apps.On("AppDeployLogs", ai, &tail, false).Return(closedCh, test.ErrorChan(nil), nil)
 
 		err := logs(context.TODO(), apps, logsInput{appDir: "", orgSlug: orgSlug, appSlug: appSlug, tail: tail, follow: false, printer: dummyPrinter})
 

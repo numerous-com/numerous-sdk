@@ -23,7 +23,7 @@ Classes:
 - Field: Class representing a field in the model.
 """
 
-from typing import Any, Tuple, Union
+from typing import Any, Union
 
 from pydantic import BaseModel as PydanticBaseModel
 from pydantic import Field as PydanticField
@@ -36,7 +36,7 @@ class _ModelInterface:
     _name: str
 
     @property
-    def model_attrs(self) -> Tuple[Any, PydanticBaseModel]:
+    def model_attrs(self) -> tuple[Any, PydanticBaseModel]:
         """The model attributes."""
         raise NotImplementedError
 
@@ -109,7 +109,7 @@ class BaseModel(_ModelInterface):
         return self.pydantic_model
 
     @property
-    def model_attrs(self) -> Tuple[Any, PydanticBaseModel]:
+    def model_attrs(self) -> tuple[Any, PydanticBaseModel]:
         """Data required to create a Pydantic model object."""
         return (type(self.pydantic_model), self.pydantic_model)
 
@@ -185,7 +185,7 @@ class Field:
         self._name = name
 
     @property
-    def field_attrs(self) -> Tuple[type, Any]:
+    def field_attrs(self) -> tuple[type, Any]:
         """
         The field attributes.
 

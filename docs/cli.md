@@ -114,7 +114,7 @@ When executing the command, you will be taken through a setup wizard where you c
 for your organization. If you would like to exit the wizard at any point, press ctrl + c.
 After completing the wizard, you'll get a URL that links to the organization page on the Numerous web platform.
 
-Visit [the platform docs](www.numerous.com/docs) to read more about organizations.
+Visit [the platform docs](https://www.numerous.com/docs/organizations) to read more about organizations.
 
 !!! note
 You must be logged in to the CLI to use `numerous organization create`.
@@ -128,7 +128,7 @@ numerous organization list
 The `numerous organization list` command lists all the organizations that you are an administrator or member of.
 It can be useful for finding the organization slug of an organization to deploy an app to.
 
-Visit [the platform docs](www.numerous.com/docs) to read more about organizations.
+Visit [the platform docs](https://www.numerous.com/docs/organizations) to read more about organizations.
 
 !!! note
 You must be logged in to the CLI to use `numerous organization list`.
@@ -335,7 +335,7 @@ dockerfile="Dockerfile"
 context="."
 ```
 
-See the [documentation of Dockerfile](https://www.numerous.com/docs/app-engines/dockerfile) for more
+See the [documentation of Dockerfile](https://www.numerous.com/docs/app-overview/app-engines/dockerfile) for more
 information.
 
 #### Default deployment configuration

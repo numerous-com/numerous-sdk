@@ -3,6 +3,7 @@ package log
 import (
 	"os"
 
+	"numerous.com/cli/cmd/errorhandling"
 	"numerous.com/cli/internal/dir"
 	"numerous.com/cli/internal/output"
 
@@ -16,14 +17,17 @@ var LogCmd = &cobra.Command{
 	Short: "Display running application logs",
 	Long:  `This command initiates the logging process, providing last hour of application logs for monitoring and troubleshooting purposes.`,
 	Args:  cobra.MaximumNArgs(1),
-	Run:   log,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		err := log(args)
+		return errorhandling.ErrorAlreadyPrinted(err)
+	},
 }
 
-func log(cmd *cobra.Command, args []string) {
+func log(args []string) error {
 	appDir, err := os.Getwd()
 	if err != nil {
 		output.PrintUnknownError(err)
-		return
+		return err
 	}
 
 	if len(args) > 0 {
@@ -32,20 +36,22 @@ func log(cmd *cobra.Command, args []string) {
 
 	if err := os.Chdir(appDir); err != nil {
 		output.PrintUnknownError(err)
-		return
+		return err
 	}
 
 	appID, err := dir.ReadAppID(appDir)
 	if err != nil {
 		dir.PrintReadAppIDErrors(err, appID)
-		return
+		return err
 	}
 
 	err = getLogs(appID, timestamps)
 	if err != nil {
 		output.PrintUnknownError(err)
-		return
+		return err
 	}
+
+	return nil
 }
 
 func init() {

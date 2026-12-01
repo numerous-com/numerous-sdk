@@ -13,7 +13,7 @@ numbers, and text fields.
 
 """
 
-from typing import Any, Type, TypeVar, Union
+from typing import Any, TypeVar, Union
 
 import marimo as mo
 from marimo._runtime.state import State as MoState
@@ -64,7 +64,7 @@ class Field(BaseField, MoState[Union[str, float, int]]):
 
     def _number_ui(
         self,
-        ui_cls: Type[T],
+        ui_cls: type[T],
         step: float = 1,
         label: Union[str, None] = None,
     ) -> T:

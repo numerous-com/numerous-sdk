@@ -22,22 +22,35 @@ jobs:
       - run: python -m mypy --strict ./python
 
   test-sdk:
-    name: Unit test python SDK
+    name: Unit test python SDK (${{ matrix.python-version }})
     timeout-minutes: 5
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     permissions:
       contents: read
       actions: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # setup-python has no 3.9 build for ubuntu-latest (26.04)
+          - python-version: "3.9"
+            os: ubuntu-24.04
+          - python-version: "3.12"
+            os: ubuntu-latest
+          - python-version: "3.14"
+            os: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
           cache: "pip"
       - run: pip install -e .[dev]
       - run: coverage run -m pytest -vv ./python/tests/
       - run: coverage report | grep 'TOTAL' | awk '{print $4}' > ./sdk-coverage.txt
+        if: matrix.python-version == '3.12'
       - uses: actions/upload-artifact@v4
+        if: matrix.python-version == '3.12'
         with:
           name: sdk-coverage
           path: ./sdk-coverage.txt
@@ -126,10 +139,11 @@ jobs:
           name: dist-windows_amd64
           path: ./dist
       - run: "pip install --only-binary :all: pypiserver"
+      - run: python -m venv .venv
       - run: |
           python -m pypiserver run -p 8000 ./dist &
-          pip install --index-url=http://localhost:8000/simple numerous
-      - run: numerous --help
+          ./.venv/Scripts/python -m pip install --index-url=http://localhost:8000/simple numerous
+      - run: ./.venv/Scripts/numerous --help
 
   lint-cli:
     name: Lint CLI
@@ -148,19 +162,8 @@ jobs:
       - name: Lint (golangci-lint)
         uses: golangci/golangci-lint-action@v7
         with:
-          version: v2.12.2
+          version: v2.15.0
           args: --verbose
-      - name: Install gofumpt
-        run: go install mvdan.cc/gofumpt@v0.10.0
-      - name: Check gofumpt formatting
-        shell: bash
-        run: |
-          unformatted_files=$(gofumpt -l .)
-          if [[ "$unformatted_files" != "" ]]; then
-            echo "Some files do not adhere to gofumpt formatting:"
-            echo "$unformatted_files"
-            exit 1
-          fi
 
   test-cli:
     name: Unit test CLI

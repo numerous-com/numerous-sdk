@@ -704,9 +704,10 @@ def test_bulk_upload_invalid_key_name_skipped(
     mock_good_file_ref = MagicMock(spec=FileReference)
     mock_collection_ref.file.return_value = mock_good_file_ref
 
-    with caplog.at_level(logging.INFO), patch.object(
-        Path, "iterdir"
-    ) as mock_iterdir:  # SIM117
+    with (
+        caplog.at_level(logging.INFO),
+        patch.object(Path, "iterdir") as mock_iterdir,
+    ):  # SIM117
         mock_iterdir.return_value = iter(
             [
                 collection_upload_dir / problematic_filename,

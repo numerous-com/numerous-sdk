@@ -44,7 +44,7 @@ type appService interface {
 	UploadAppSource(uploadURL string, archive app.UploadArchive) error
 	DeployApp(ctx context.Context, input app.DeployAppInput) (app.DeployAppOutput, error)
 	DeployEvents(ctx context.Context, input app.DeployEventsInput) error
-	AppDeployLogs(appident.AppIdentifier, *int, bool) (chan app.AppDeployLogEntry, error)
+	AppDeployLogs(appident.AppIdentifier, *int, bool) (chan app.AppDeployLogEntry, chan error, error)
 }
 
 type deployInput struct {
@@ -498,7 +498,7 @@ func loadSecretsFromEnv(appDir string) map[string]string {
 
 func followLogs(ctx context.Context, apps appService, orgSlug, appSlug string) error {
 	ai := appident.AppIdentifier{OrganizationSlug: orgSlug, AppSlug: appSlug}
-	ch, err := apps.AppDeployLogs(ai, nil, true)
+	ch, errCh, err := apps.AppDeployLogs(ai, nil, true)
 	if err != nil {
 		app.PrintAppError(err, ai)
 		return err
@@ -508,6 +508,11 @@ func followLogs(ctx context.Context, apps appService, orgSlug, appSlug string) e
 		select {
 		case entry, ok := <-ch:
 			if !ok {
+				if err := <-errCh; err != nil {
+					app.PrintAppError(err, ai)
+					return err
+				}
+
 				return nil
 			}
 			logs.TimestampPrinter(entry)

@@ -3,10 +3,12 @@ package logs
 import (
 	"context"
 	"errors"
+	"io"
 	"testing"
 	"time"
 
 	"numerous.com/cli/internal/app"
+	"numerous.com/cli/internal/test"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -28,7 +30,7 @@ func TestTaskLogs(t *testing.T) {
 			Tail:       &tail,
 			Follow:     false,
 		}
-		service.On("TaskInstanceLogs", expectedInput).Return(closedCh, nil)
+		service.On("TaskInstanceLogs", expectedInput).Return(closedCh, test.ErrorChan(nil), nil)
 
 		input := taskLogsInput{
 			instanceID: instanceID,
@@ -51,7 +53,7 @@ func TestTaskLogs(t *testing.T) {
 			Tail:       nil,
 			Follow:     true,
 		}
-		service.On("TaskInstanceLogs", expectedInput).Return(ch, nil)
+		service.On("TaskInstanceLogs", expectedInput).Return(ch, test.ErrorChan(nil), nil)
 
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
@@ -80,7 +82,7 @@ func TestTaskLogs(t *testing.T) {
 			Tail:       nil,
 			Follow:     true,
 		}
-		service.On("TaskInstanceLogs", expectedInput).Return(nilChan, testError)
+		service.On("TaskInstanceLogs", expectedInput).Return(nilChan, (chan error)(nil), testError)
 
 		input := taskLogsInput{
 			instanceID: instanceID,
@@ -88,9 +90,42 @@ func TestTaskLogs(t *testing.T) {
 			follow:     true,
 			printer:    dummyTaskLogPrinter,
 		}
-		err := taskLogs(context.TODO(), service, input)
+		stdoutR, err := test.RunEWithPatchedStdout(t, func() error {
+			return taskLogs(context.TODO(), service, input)
+		})
 
 		assert.ErrorIs(t, err, testError)
+		output, _ := io.ReadAll(stdoutR)
+		assert.Contains(t, string(output), "Error reading task instance logs")
+		assert.Contains(t, string(output), testError.Error())
+	})
+
+	t.Run("given subscription error then it prints and returns the error", func(t *testing.T) {
+		closedCh := make(chan app.WorkloadLogEntry)
+		close(closedCh)
+		service := &TaskLogsServiceMock{}
+
+		expectedInput := app.TaskInstanceLogsInput{
+			InstanceID: instanceID,
+			Tail:       nil,
+			Follow:     true,
+		}
+		service.On("TaskInstanceLogs", expectedInput).Return(closedCh, test.ErrorChan(app.ErrAccessDenied), nil)
+
+		input := taskLogsInput{
+			instanceID: instanceID,
+			tail:       0,
+			follow:     true,
+			printer:    dummyTaskLogPrinter,
+		}
+		stdoutR, err := test.RunEWithPatchedStdout(t, func() error {
+			return taskLogs(context.TODO(), service, input)
+		})
+
+		assert.ErrorIs(t, err, app.ErrAccessDenied)
+		output, _ := io.ReadAll(stdoutR)
+		assert.Contains(t, string(output), "Error reading task instance logs")
+		assert.Contains(t, string(output), "access denied")
 	})
 
 	t.Run("prints expected entries", func(t *testing.T) {
@@ -102,7 +137,7 @@ func TestTaskLogs(t *testing.T) {
 			Tail:       nil,
 			Follow:     true,
 		}
-		service.On("TaskInstanceLogs", expectedInput).Return(ch, nil)
+		service.On("TaskInstanceLogs", expectedInput).Return(ch, test.ErrorChan(nil), nil)
 
 		entry1 := app.WorkloadLogEntry{Timestamp: time.Date(2024, time.March, 1, 1, 1, 1, 1, time.UTC), Text: "Task started"}
 		entry2 := app.WorkloadLogEntry{Timestamp: time.Date(2024, time.March, 1, 2, 2, 2, 2, time.UTC), Text: "Task processing"}
@@ -139,7 +174,7 @@ func TestTaskLogs(t *testing.T) {
 			Tail:       nil,
 			Follow:     false,
 		}
-		service.On("TaskInstanceLogs", expectedInput).Return(ch, nil)
+		service.On("TaskInstanceLogs", expectedInput).Return(ch, test.ErrorChan(nil), nil)
 
 		close(ch)
 

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -8,6 +9,7 @@ import (
 	"numerous.com/cli/internal/test"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestTaskInstanceLogs(t *testing.T) {
@@ -16,7 +18,7 @@ func TestTaskInstanceLogs(t *testing.T) {
 	s := New(nil, c, nil)
 
 	tail := 50
-	ch, err := s.TaskInstanceLogs(TaskInstanceLogsInput{
+	ch, errCh, err := s.TaskInstanceLogs(TaskInstanceLogsInput{
 		InstanceID: "test-instance-id",
 		Tail:       &tail,
 		Follow:     true,
@@ -53,5 +55,42 @@ func TestTaskInstanceLogs(t *testing.T) {
 	}
 	if assert.NoError(t, err) {
 		assert.Equal(t, expected, actual)
+		assert.NoError(t, <-errCh)
 	}
+}
+
+func TestTaskInstanceLogsSubscriptionError(t *testing.T) {
+	t.Run("given access denied then it closes entries and returns access denied error", func(t *testing.T) {
+		clientCh := make(chan test.SubMessage, 1)
+		c := test.CreateTestSubscriptionClient(t, clientCh)
+		s := New(nil, c, nil)
+
+		tail := 10
+		ch, errCh, err := s.TaskInstanceLogs(TaskInstanceLogsInput{InstanceID: "test-instance-id", Tail: &tail, Follow: true})
+		require.NoError(t, err)
+
+		clientCh <- test.SubMessage{Err: errors.New("access denied")}
+		close(clientCh)
+
+		_, ok := <-ch
+		assert.False(t, ok, "expected entry channel to be closed")
+		assert.ErrorIs(t, <-errCh, ErrAccessDenied)
+	})
+
+	t.Run("given malformed message then it closes entries and returns the error", func(t *testing.T) {
+		clientCh := make(chan test.SubMessage, 1)
+		c := test.CreateTestSubscriptionClient(t, clientCh)
+		s := New(nil, c, nil)
+
+		tail := 10
+		ch, errCh, err := s.TaskInstanceLogs(TaskInstanceLogsInput{InstanceID: "test-instance-id", Tail: &tail, Follow: true})
+		require.NoError(t, err)
+
+		clientCh <- test.SubMessage{Msg: `{"taskInstanceLogs": "not an object"}`}
+		close(clientCh)
+
+		_, ok := <-ch
+		assert.False(t, ok, "expected entry channel to be closed")
+		assert.Error(t, <-errCh)
+	})
 }

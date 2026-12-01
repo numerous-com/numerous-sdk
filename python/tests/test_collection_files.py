@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Generator
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
@@ -22,6 +22,7 @@ from numerous.collections.file_reference import FileReference
 
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from pathlib import Path
 
 

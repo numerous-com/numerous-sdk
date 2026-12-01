@@ -11,7 +11,7 @@ type TaskLogsServiceMock struct {
 }
 
 // TaskInstanceLogs implements taskLogsService.
-func (m *TaskLogsServiceMock) TaskInstanceLogs(input app.TaskInstanceLogsInput) (chan app.WorkloadLogEntry, error) {
+func (m *TaskLogsServiceMock) TaskInstanceLogs(input app.TaskInstanceLogsInput) (chan app.WorkloadLogEntry, chan error, error) {
 	args := m.Called(input)
-	return args.Get(0).(chan app.WorkloadLogEntry), args.Error(1)
+	return args.Get(0).(chan app.WorkloadLogEntry), args.Get(1).(chan error), args.Error(2) // nolint:mnd
 }
