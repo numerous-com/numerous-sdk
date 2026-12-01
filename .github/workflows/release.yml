@@ -7,10 +7,12 @@ on:
       - completed
     branches:
       - main
+  workflow_dispatch:
 
 jobs:
   publish-sdk-coverage:
     name: Publish SDK test coverage
+    if: ${{ github.event_name == 'workflow_run' }}
     timeout-minutes: 5
     runs-on: ubuntu-latest
     environment: main
@@ -36,6 +38,7 @@ jobs:
 
   publish-cli-coverage:
     name: Publish CLI test coverage
+    if: ${{ github.event_name == 'workflow_run' }}
     runs-on: ubuntu-latest
     environment: main
     permissions:
@@ -63,7 +66,10 @@ jobs:
     runs-on: ubuntu-latest
     environment: main
     timeout-minutes: 15
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+    concurrency:
+      group: release-main
+      cancel-in-progress: false
     permissions:
       id-token: write
       contents: write
@@ -79,8 +85,11 @@ jobs:
           cache: "pip"
       - name: Download build artifact
         uses: dawidd6/action-download-artifact@v7
+        # dist is version-stamped at build time, so it must come from the exact commit being tagged
         with:
-          run_id: ${{ github.event.workflow_run.id }}
+          workflow: validate.yml
+          commit: ${{ github.sha }}
+          workflow_conclusion: success
           name: dist
           path: ./dist
       - run: "pip install --only-binary :all: python-semantic-release==9.6.0 twine==5.0.0"
