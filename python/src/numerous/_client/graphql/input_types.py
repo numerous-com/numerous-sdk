@@ -6,7 +6,7 @@ from typing import Any, List, Optional
 from pydantic import Field
 
 from .base_model import BaseModel
-from .enums import Role
+from .enums import AppSessionAccessType, EmailNotificationCategory, Role
 
 
 class PersonalAccessTokenCreateInput(BaseModel):
@@ -18,11 +18,45 @@ class PersonalAccessTokenCreateInput(BaseModel):
 class NewOrganization(BaseModel):
     name: str
     slug: Optional[str] = None
+    white_label_domain: Optional[str] = Field(alias="whiteLabelDomain", default=None)
 
 
 class OrganizationMemberEditRoleInput(BaseModel):
     user_id: str = Field(alias="userId")
     role: Role
+
+
+class EnterprisePlanInput(BaseModel):
+    max_organizations: int = Field(alias="maxOrganizations")
+    units_count: Any = Field(alias="unitsCount")
+
+
+class NewEnterprise(BaseModel):
+    name: str
+    slug: str
+    plan: "EnterprisePlanInput"
+
+
+class EnterprisePlanChangeInput(BaseModel):
+    enterprise_id: str = Field(alias="enterpriseId")
+    max_organizations: Optional[int] = Field(alias="maxOrganizations", default=None)
+    units_count: Optional[Any] = Field(alias="unitsCount", default=None)
+
+
+class EnterpriseMemberAddInput(BaseModel):
+    enterprise_id: str = Field(alias="enterpriseId")
+    user_id: str = Field(alias="userId")
+
+
+class EnterpriseMemberRemoveInput(BaseModel):
+    enterprise_id: str = Field(alias="enterpriseId")
+    user_id: str = Field(alias="userId")
+
+
+class RequestWhiteLabelAccessMailInput(BaseModel):
+    white_label_id: str = Field(alias="whiteLabelId")
+    email: str
+    message: Optional[str] = None
 
 
 class Auth0WhiteLabelInvitationInput(BaseModel):
@@ -91,6 +125,29 @@ class AppWorkloadsInput(BaseModel):
     metrics_since: Optional[Any] = Field(alias="metricsSince", default=None)
 
 
+class AppSessionsFilterInput(BaseModel):
+    organization_slug: Optional[str] = Field(alias="organizationSlug", default=None)
+    app_slug: Optional[str] = Field(alias="appSlug", default=None)
+    user_id: Optional[str] = Field(alias="userId", default=None)
+    access_type: Optional[AppSessionAccessType] = Field(
+        alias="accessType", default=None
+    )
+    start_time_from: Optional[Any] = Field(alias="startTimeFrom", default=None)
+    start_time_to: Optional[Any] = Field(alias="startTimeTo", default=None)
+    only_active: Optional[bool] = Field(alias="onlyActive", default=None)
+
+
+class OrganizationAppSessionsFilterInput(BaseModel):
+    app_slug: Optional[str] = Field(alias="appSlug", default=None)
+    user_id: Optional[str] = Field(alias="userId", default=None)
+    access_type: Optional[AppSessionAccessType] = Field(
+        alias="accessType", default=None
+    )
+    start_time_from: Optional[Any] = Field(alias="startTimeFrom", default=None)
+    start_time_to: Optional[Any] = Field(alias="startTimeTo", default=None)
+    only_active: Optional[bool] = Field(alias="onlyActive", default=None)
+
+
 class TaskStartInput(BaseModel):
     organization_slug: str = Field(alias="organizationSlug")
     deploy_id: str = Field(alias="deployID")
@@ -115,6 +172,14 @@ class SubscriptionOfferInput(BaseModel):
     name: Optional[str] = None
     message: Optional[str] = None
     payment: Optional["PaymentConfigurationInput"] = None
+    expires_at: Optional[Any] = Field(alias="expiresAt", default=None)
+
+
+class StandingOfferInput(BaseModel):
+    app_slug: str = Field(alias="appSlug")
+    name: Optional[str] = None
+    message: Optional[str] = None
+    payment: Optional["PaymentConfigurationInput"] = None
 
 
 class AppSecret(BaseModel):
@@ -131,6 +196,28 @@ class TagInput(BaseModel):
     value: str
 
 
+class PlatformMailInput(BaseModel):
+    send_grid_template_id: str = Field(alias="sendGridTemplateID")
+    email_category: EmailNotificationCategory = Field(alias="emailCategory")
+    user_type: Role = Field(alias="userType")
+    test_mail: Optional[bool] = Field(alias="testMail", default=None)
+
+
+class OrganizationTierChangeInput(BaseModel):
+    organization_slug: str = Field(alias="organizationSlug")
+    tier_id: str = Field(alias="tierId")
+    expires_at: Optional[Any] = Field(alias="expiresAt", default=None)
+
+
+class FeedbackInput(BaseModel):
+    message: str
+    white_label_config_id: Optional[str] = Field(
+        alias="whiteLabelConfigID", default=None
+    )
+
+
+NewEnterprise.model_rebuild()
 AppDeployInput.model_rebuild()
 SubscriptionOfferInput.model_rebuild()
+StandingOfferInput.model_rebuild()
 BuildPushInput.model_rebuild()

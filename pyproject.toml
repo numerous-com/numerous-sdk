@@ -32,6 +32,8 @@ dev = [
     "build==1.2.2",
     # for generating GraphQL client code from schema
     "ariadne-codegen[subscriptions]>=0.14.0",
+    # for validating queries.gql against the schema in tests
+    "graphql-core>=3.2,<3.3",
     # for docs
     "mkdocs==1.6.0",
     "mkdocstrings==0.26.2",
