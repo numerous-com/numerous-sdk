@@ -126,10 +126,11 @@ jobs:
           name: dist-windows_amd64
           path: ./dist
       - run: "pip install --only-binary :all: pypiserver"
+      - run: python -m venv .venv
       - run: |
           python -m pypiserver run -p 8000 ./dist &
-          pip install --index-url=http://localhost:8000/simple numerous
-      - run: numerous --help
+          ./.venv/Scripts/python -m pip install --index-url=http://localhost:8000/simple numerous
+      - run: ./.venv/Scripts/numerous --help
 
   lint-cli:
     name: Lint CLI
