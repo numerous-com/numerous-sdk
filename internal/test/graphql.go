@@ -101,6 +101,17 @@ type SubMessage struct {
 	Err error
 }
 
+// ErrorChan returns a closed channel that yields err first, if err is not nil.
+func ErrorChan(err error) chan error {
+	ch := make(chan error, 1)
+	if err != nil {
+		ch <- err
+	}
+	close(ch)
+
+	return ch
+}
+
 func CreateTestSubscriptionClient(t *testing.T, ch chan SubMessage) *validatingSubscriptionClient {
 	t.Helper()
 

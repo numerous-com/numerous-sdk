@@ -11,7 +11,7 @@ import (
 )
 
 type appService interface {
-	AppDeployLogs(appident.AppIdentifier, *int, bool) (chan app.AppDeployLogEntry, error)
+	AppDeployLogs(appident.AppIdentifier, *int, bool) (chan app.AppDeployLogEntry, chan error, error)
 }
 
 type logsInput struct {
@@ -35,7 +35,7 @@ func logs(ctx context.Context, apps appService, input logsInput) error {
 		tail = &input.tail
 	}
 
-	ch, err := apps.AppDeployLogs(ai, tail, input.follow)
+	ch, errCh, err := apps.AppDeployLogs(ai, tail, input.follow)
 	if err != nil {
 		app.PrintAppError(err, ai)
 		return err
@@ -45,6 +45,11 @@ func logs(ctx context.Context, apps appService, input logsInput) error {
 		select {
 		case entry, ok := <-ch:
 			if !ok {
+				if err := <-errCh; err != nil {
+					app.PrintAppError(err, ai)
+					return err
+				}
+
 				return nil
 			}
 			input.printer(entry)

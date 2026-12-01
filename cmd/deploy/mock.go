@@ -58,7 +58,7 @@ func (m *mockAppService) UploadAppSource(uploadURL string, archive app.UploadArc
 }
 
 // AppDeployLogs implements AppService.
-func (m *mockAppService) AppDeployLogs(ai appident.AppIdentifier, tail *int, follow bool) (chan app.AppDeployLogEntry, error) {
+func (m *mockAppService) AppDeployLogs(ai appident.AppIdentifier, tail *int, follow bool) (chan app.AppDeployLogEntry, chan error, error) {
 	args := m.Called(ai, tail, follow)
-	return args.Get(0).(chan app.AppDeployLogEntry), args.Error(1)
+	return args.Get(0).(chan app.AppDeployLogEntry), args.Get(1).(chan error), args.Error(2) // nolint:mnd
 }

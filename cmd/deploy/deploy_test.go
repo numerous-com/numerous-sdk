@@ -277,7 +277,7 @@ func TestDeploy(t *testing.T) {
 		ch <- expectedEntry1
 		ch <- expectedEntry2
 		close(ch)
-		apps.On("AppDeployLogs", appident.AppIdentifier{OrganizationSlug: slug, AppSlug: appSlug}, (*int)(nil), true).Once().Return(ch, nil)
+		apps.On("AppDeployLogs", appident.AppIdentifier{OrganizationSlug: slug, AppSlug: appSlug}, (*int)(nil), true).Once().Return(ch, test.ErrorChan(nil), nil)
 
 		input := deployInput{appDir: appDir, orgSlug: slug, appSlug: appSlug, version: expectedVersion, message: expectedMessage, verbose: true, follow: true}
 		stdoutR, err := test.RunEWithPatchedStdout(t, func() error {
@@ -296,6 +296,25 @@ func TestDeploy(t *testing.T) {
 			}, "\n",
 		)
 		assert.Contains(t, actual, expected)
+		apps.AssertExpectations(t)
+	})
+
+	t.Run("given follow flag and log subscription error it prints and returns the error", func(t *testing.T) {
+		appDir := t.TempDir()
+		test.CopyDir(t, "../../testdata/streamlit_app", appDir)
+		apps := mockAppExists()
+		ch := make(chan app.AppDeployLogEntry)
+		close(ch)
+		apps.On("AppDeployLogs", appident.AppIdentifier{OrganizationSlug: slug, AppSlug: appSlug}, (*int)(nil), true).Once().Return(ch, test.ErrorChan(app.ErrAccessDenied), nil)
+
+		input := deployInput{appDir: appDir, orgSlug: slug, appSlug: appSlug, follow: true}
+		stdoutR, err := test.RunEWithPatchedStdout(t, func() error {
+			return deploy(context.TODO(), apps, input)
+		})
+
+		assert.ErrorIs(t, err, app.ErrAccessDenied)
+		output, _ := io.ReadAll(stdoutR)
+		assert.Contains(t, cleanNonASCIIAndANSI(string(output)), "Access denied.")
 		apps.AssertExpectations(t)
 	})
 }
