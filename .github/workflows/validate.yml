@@ -148,10 +148,10 @@ jobs:
       - name: Lint (golangci-lint)
         uses: golangci/golangci-lint-action@v7
         with:
-          version: v2.12.2
+          version: v2.15.0
           args: --verbose
       - name: Install gofumpt
-        run: go install mvdan.cc/gofumpt@v0.10.0
+        run: go install mvdan.cc/gofumpt@v0.12.0
       - name: Check gofumpt formatting
         shell: bash
         run: |
