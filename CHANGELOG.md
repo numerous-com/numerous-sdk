@@ -1,6 +1,28 @@
 # CHANGELOG
 
 
+## v0.51.3 (2026-12-01)
+
+### Fix
+
+* fix(cli, python-sdk): error reporting, packaging and metadata (#92) ([`c0f291f`](https://github.com/numerous-com/numerous-sdk/commit/c0f291fb8ad0894e2f1114e6d8f3e8cc3a1b5354))
+
+  > 
+  > * Fix broken platform docs links.
+  > * Bump Go to 1.27.4 and `golangci-lint`.
+  > * Check `gofumpt` formatting through `golangci-lint` instead of a separately installed binary.
+  > * Declare the `packaging` dependency.
+  > * Smoke-test the built wheel in a clean venv.
+  > * Report blocked app deletion instead of success.
+  > * Surface log subscription errors instead of exiting silently or hanging.
+  > * Exit non-zero from `numerous legacy log` on subscription error.
+  > * Require login for task commands.
+  > * Test the Python SDK on 3.9, 3.12 and 3.14.
+  > * Add PyPI project metadata.
+
+
+
+
 ## v0.51.2 (2026-07-21)
 
 ### Fix

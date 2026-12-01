@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "numerous"
 description = "SDK and CLI for deploying, sharing and managing Python apps on the Numerous platform"
 readme = "docs/README.md"
-version = "0.51.2"
+version = "0.51.3"
 requires-python = ">=3.9"
 authors = [{ name = "Numerous ApS", email = "support@numerous.com" }]
 keywords = [
