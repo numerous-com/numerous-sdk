@@ -345,13 +345,22 @@ def test_task_controller_progress_message_and_task_logs() -> None:
     )
 
     # Passing end_cursor string or datetime forwards `after` to GraphQL
-    client.task_instance_logs("inst-1", last=25, after=page.end_cursor)
+    partial_page = client.task_instance_logs("inst-1", last=25, after=page.end_cursor)
+    assert partial_page.has_next_page is False
     gql.task_instance_logs.assert_called_with(
         task_instance_id="inst-1",
         last=25,
         after="2026-01-01T12:00:02.123456789Z",
         headers={"Authorization": "Bearer token"},
     )
+
+    # Full page after cursor sets has_next_page=True even when backend returns False
+    full_page = client.task_instance_logs("inst-1", last=2, after=page.end_cursor)
+    assert full_page.has_next_page is True
+
+    # Without `after`, filling `last` does not set has_next_page
+    tail_page = client.task_instance_logs("inst-1", last=2)
+    assert tail_page.has_next_page is False
 
     after_dt = datetime(2026, 1, 1, 12, 0, 5, tzinfo=timezone.utc)
     client.task_instance_logs("inst-1", after=after_dt)
@@ -360,6 +369,17 @@ def test_task_controller_progress_message_and_task_logs() -> None:
         last=None,
         after="2026-01-01T12:00:05+00:00",
         headers={"Authorization": "Bearer token"},
+    )
+
+    # Naive datetime gets local timezone offset attached for Go RFC3339Nano parsing
+    naive_dt = datetime(2026, 12, 2, 10, 0, 0)  # noqa: DTZ001
+    client.task_instance_logs("inst-1", after=naive_dt)
+    forwarded_after = gql.task_instance_logs.call_args.kwargs["after"]
+    assert forwarded_after == naive_dt.astimezone().isoformat()
+    assert (
+        forwarded_after.endswith("Z")
+        or "+" in forwarded_after
+        or "-" in forwarded_after[10:]
     )
 
     # PlatformTaskStore._parse_created_at handles variable-length RFC3339Nano too

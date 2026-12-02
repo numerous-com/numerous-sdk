@@ -131,6 +131,7 @@ _FILE_TRANSFER_TIMEOUT_SECONDS_ = (30.0, 300.0)
 # idempotent, so connection errors, timeouts and transient statuses are retried.
 _FILE_TRANSFER_ATTEMPTS_ = 3
 _FILE_TRANSFER_BACKOFF_SECONDS_ = 1.0
+_DEFAULT_TASK_LOGS_LIMIT = 100
 _FILE_TRANSFER_RETRY_STATUSES_ = frozenset({429, 500, 502, 503, 504})
 _HTTP_OK = 200
 _HTTP_PARTIAL_CONTENT = 206
@@ -876,7 +877,9 @@ class GraphQLClient:
         after: datetime | str | None = None,
     ) -> TaskLogsPage:
         after_val: str | None = (
-            after.isoformat() if isinstance(after, datetime) else after
+            (after if after.tzinfo is not None else after.astimezone()).isoformat()
+            if isinstance(after, datetime)
+            else after
         )
         response = await self._gql.task_instance_logs(
             task_instance_id=task_instance_id,
@@ -896,10 +899,16 @@ class GraphQLClient:
             )
             for edge in logs.edges
         ]
+        effective_limit = last if last is not None else _DEFAULT_TASK_LOGS_LIMIT
+        has_next_page = logs.page_info.has_next_page or (
+            after_val is not None
+            and effective_limit > 0
+            and len(entries) >= effective_limit
+        )
         return TaskLogsPage(
             entries=entries,
             end_cursor=logs.page_info.end_cursor,
-            has_next_page=logs.page_info.has_next_page,
+            has_next_page=has_next_page,
         )
 
 

@@ -220,7 +220,14 @@ def get_task_logs(
     last: Optional[int] = None,
     after: datetime | str | None = None,
 ) -> TaskLogsPage:
-    """Fetch logs for a task instance, optionally paginating after a cursor."""
+    """
+    Fetch logs for a task instance, optionally paginating after a cursor.
+
+    When ``after`` is provided (e.g. ``page.end_cursor``), entries are returned
+    ascending after that timestamp; ``page.has_next_page`` is ``True`` when the
+    returned page fills the requested limit (default 100), and callers can keep
+    polling with ``after=page.end_cursor`` until ``entries`` is empty.
+    """
     if _platform_context is not None:
         return _platform_context.client.task_instance_logs(
             instance_id, last=last, after=after
