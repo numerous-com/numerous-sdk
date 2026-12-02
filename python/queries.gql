@@ -242,6 +242,69 @@ query CollectionDocuments(
   }
 }
 
+query CollectionDocumentsWithTags(
+  $collectionID: ID!
+  $tag: TagInput
+  $after: ID
+  $first: Int
+) {
+  collection(id: $collectionID) {
+    __typename
+    ... on Collection {
+      id
+      key
+      documents(after: $after, first: $first, tag: $tag) {
+        edges {
+          node {
+            __typename
+            ... on CollectionDocument {
+              id
+              key
+              tags {
+                key
+                value
+              }
+            }
+          }
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+      }
+    }
+  }
+}
+
+query CollectionDocumentsWithData(
+  $collectionID: ID!
+  $tag: TagInput
+  $after: ID
+  $first: Int
+) {
+  collection(id: $collectionID) {
+    __typename
+    ... on Collection {
+      id
+      key
+      documents(after: $after, first: $first, tag: $tag) {
+        edges {
+          node {
+            __typename
+            ... on CollectionDocument {
+              ...CollectionDocumentWithData
+            }
+          }
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+      }
+    }
+  }
+}
+
 ###############################################################################
 ## End of Documents
 ###############################################################################
@@ -416,6 +479,23 @@ mutation TaskInstanceSetOutput($taskInstanceID: ID!, $value: String!) {
 mutation TaskStop($taskInstanceID: ID!) {
   taskStop(taskInstanceID: $taskInstanceID) {
     taskInstanceID
+  }
+}
+
+query TaskInstanceLogs($taskInstanceID: ID!, $last: Int) {
+  taskInstance(taskInstanceID: $taskInstanceID) {
+    workload {
+      logs(last: $last) {
+        edges {
+          timestamp
+          text
+        }
+        pageInfo {
+          endCursor
+          hasNextPage
+        }
+      }
+    }
   }
 }
 

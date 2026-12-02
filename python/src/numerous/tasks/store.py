@@ -6,6 +6,8 @@ import threading
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Optional, Protocol
 
+from pydantic import TypeAdapter, ValidationError
+
 from numerous.tasks.controller import PlatformTaskController
 from numerous.tasks.serialization import (
     deserialize_task_inputs,
@@ -101,6 +103,9 @@ class InMemoryTaskStore:
                     if inst.task_id == task_id
                 ]
             return list(self._task_instances.values())
+
+
+_DATETIME_ADAPTER: TypeAdapter[datetime] = TypeAdapter(datetime)
 
 
 def _platform_task_placeholder() -> None:
@@ -248,8 +253,8 @@ class PlatformTaskStore:
 
         if isinstance(value, str):
             try:
-                return datetime.fromisoformat(value.replace("Z", "+00:00"))
-            except (ValueError, AttributeError):
+                return _DATETIME_ADAPTER.validate_python(value)
+            except (ValidationError, ValueError):
                 pass
 
         return datetime.now().astimezone()

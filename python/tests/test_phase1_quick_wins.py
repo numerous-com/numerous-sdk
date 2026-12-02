@@ -6,22 +6,29 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
-import pytest
-
 from numerous._client.fs_client import FileSystemClient
 from numerous._client.graphql.client import Client as GQLClient
+from numerous._client.graphql.collection_documents_with_data import (
+    CollectionDocumentsWithData,
+)
+from numerous._client.graphql.collection_documents_with_tags import (
+    CollectionDocumentsWithTags,
+)
+from numerous._client.graphql.task_instance_logs import TaskInstanceLogs
 from numerous._client.graphql_client import GraphQLClient
 from numerous._utils.jsonbase64 import dict_to_base64
 from numerous.collections.collection_reference import CollectionReference
-from numerous.collections.exceptions import ParentCollectionNotFoundError
 from numerous.tasks.context import _current_inputs, get_task_inputs
 from numerous.tasks.controller import LocalTaskController, PlatformTaskController
 from numerous.tasks.serialization import deserialize_task_inputs
+from numerous.tasks.store import PlatformTaskStore
 from numerous.tasks.types import TaskInstanceState, TaskStatus, TaskWorkload
 
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pytest
 
 EXPECTED_LOCAL_PROGRESS = 0.4
 
@@ -78,6 +85,7 @@ def test_fs_client_hardening_nested_keys_collision_free_and_index_cleanup(
 
     assert f_slash.read_range(4, 9) == b"456789"
     assert f_slash.read_range(12) == b"cdef"
+    assert f_slash.read_range(100) == b""
     assert f_slash.presigned_url() is not None
     assert f_under.read_bytes() == b"other-bytes"
 
@@ -87,53 +95,144 @@ def test_fs_client_hardening_nested_keys_collision_free_and_index_cleanup(
     assert not index_file.exists()
     assert not f_slash.exists
 
-    # Empty collection delete rejects non-empty and succeeds once empty
-    with pytest.raises(ValueError, match="not empty"):
-        col.delete()
 
-    col.document("runs/1/status").delete()
-    col.document("runs__1__status").delete()
-    f_under.delete()
-    col.delete()
-    assert not (tmp_path / "project").exists()
+def test_fs_client_migrates_legacy_encoded_documents_and_files(
+    tmp_path: Path,
+) -> None:
+    fs = FileSystemClient(tmp_path)
+    col = CollectionReference(
+        id=fs.collection_reference("legacy").id, key="legacy", _client=fs
+    )
+    col_dir = tmp_path / "legacy"
 
-    with pytest.raises(ParentCollectionNotFoundError):
-        col.delete()
+    # Legacy document written with unencoded space in filename
+    legacy_doc = col_dir / "my report.doc.json"
+    legacy_doc.write_text(json.dumps({"data": {"v": 1}, "tags": []}))
+
+    ref = col.document("my report")
+    assert ref.get() == {"v": 1}
+    assert not legacy_doc.exists()
+    assert (col_dir / "my%20report.doc.json").exists()
+
+    # Updating and listing must not duplicate the entry
+    ref.set({"v": 2})
+    listed = [(d.key, d.get()) for d in col.documents(include_data=True)]
+    assert listed == [("my report", {"v": 2})]
+
+    # Legacy file written with '__' escaping for '/' and raw space in filename
+    index_dir = tmp_path / FileSystemClient.FILE_INDEX_DIR
+    (index_dir / "legacy_sub__item.bin").write_text(
+        json.dumps({"collection_id": "legacy", "file_key": "sub/item.bin"})
+    )
+    (col_dir / "sub__item.bin.file.meta.json").write_text(
+        json.dumps(
+            {
+                "file_id": "legacy_sub__item.bin",
+                "file_key": "sub/item.bin",
+                "tags": [],
+            }
+        )
+    )
+    (col_dir / "sub__item.bin.file.data").write_bytes(b"legacy-slash")
+
+    migrated = col.file("sub/item.bin")
+    assert migrated.read_bytes() == b"legacy-slash"
+    assert (col_dir / "sub%2Fitem.bin.file.data").exists()
+    assert not (col_dir / "sub__item.bin.file.data").exists()
+
+    # Creating a new file whose legacy escape matches an existing '__' key
+    # must not steal the existing file.
+    col.file("keep__me.bin").save(b"underscore-owner")
+    other = col.file("keep/me.bin")
+    assert not other.exists
+    assert col.file("keep__me.bin").read_bytes() == b"underscore-owner"
+
+
+def test_document_reference_set_does_not_serve_stale_cache(tmp_path: Path) -> None:
+    fs = FileSystemClient(tmp_path)
+    col = CollectionReference(
+        id=fs.collection_reference("shared").id, key="shared", _client=fs
+    )
+
+    ref1 = col.document("doc")
+    ref2 = col.document("doc")
+    ref1.set({"v": 1})
+    ref2.set({"v": 2})
+    assert ref1.get() == {"v": 2}
+
+    # A reference returned by a batched listing invalidates its snapshot on set()
+    batched = next(col.documents(include_data=True))
+    assert batched.get() == {"v": 2}
+    batched.set({"v": 3})
+    ref2.set({"v": 4})
+    assert batched.get() == {"v": 4}
 
 
 def test_graphql_client_batch_documents_avoids_n_plus_1() -> None:
     gql = Mock(GQLClient)
-    mock_response = MagicMock()
-    gql.execute = AsyncMock(return_value=mock_response)
-    gql.get_data = Mock(
-        return_value={
-            "collection": {
-                "__typename": "Collection",
-                "documents": {
-                    "edges": [
-                        {
-                            "node": {
-                                "id": "doc-1",
-                                "key": "k1",
-                                "data": dict_to_base64({"x": 1}),
-                                "tags": [{"key": "env", "value": "prod"}],
+    gql.collection_documents_with_data = AsyncMock(
+        return_value=CollectionDocumentsWithData.model_validate(
+            {
+                "collection": {
+                    "__typename": "Collection",
+                    "id": "col-1",
+                    "key": "root",
+                    "documents": {
+                        "edges": [
+                            {
+                                "node": {
+                                    "__typename": "CollectionDocument",
+                                    "id": "doc-1",
+                                    "key": "k1",
+                                    "data": dict_to_base64({"x": 1}),
+                                    "tags": [{"key": "env", "value": "prod"}],
+                                }
                             }
-                        }
-                    ],
-                    "pageInfo": {"hasNextPage": False, "endCursor": "doc-1"},
-                },
+                        ],
+                        "pageInfo": {"hasNextPage": False, "endCursor": "doc-1"},
+                    },
+                }
             }
-        }
+        )
+    )
+    gql.collection_documents_with_tags = AsyncMock(
+        return_value=CollectionDocumentsWithTags.model_validate(
+            {
+                "collection": {
+                    "__typename": "Collection",
+                    "id": "col-1",
+                    "key": "root",
+                    "documents": {
+                        "edges": [
+                            {
+                                "node": {
+                                    "__typename": "CollectionDocument",
+                                    "id": "doc-1",
+                                    "key": "k1",
+                                    "tags": [{"key": "env", "value": "prod"}],
+                                }
+                            }
+                        ],
+                        "pageInfo": {"hasNextPage": False, "endCursor": "doc-1"},
+                    },
+                }
+            }
+        )
     )
 
     client = GraphQLClient(gql, "org-1", "token")
     col = CollectionReference(id="col-1", key="root", _client=client)
-    docs = list(col.documents(include_data=True, include_tags=True))
 
+    docs = list(col.documents(include_data=True, include_tags=True))
     assert len(docs) == 1
     assert docs[0].get() == {"x": 1}
     assert docs[0].tags == {"env": "prod"}
     gql.collection_document.assert_not_called()
+
+    docs_tags_only = list(col.documents(include_tags=True))
+    assert len(docs_tags_only) == 1
+    assert docs_tags_only[0].tags == {"env": "prod"}
+    gql.collection_documents_with_tags.assert_called_once()
 
 
 def test_graphql_client_file_range_and_presigned_url() -> None:
@@ -145,16 +244,28 @@ def test_graphql_client_file_range_and_presigned_url() -> None:
     client = GraphQLClient(gql, "org-1", "token")
     assert client.file_download_url("file-1") == "https://s3.example/presigned"
 
-    fake_http = MagicMock()
-    fake_http.content = b"slice"
+    # 206 Partial Content returns the server-sliced body directly
+    partial_resp = MagicMock(status_code=206, content=b"slice")
     with patch(
-        "numerous._client.graphql_client.requests.get", return_value=fake_http
+        "numerous._client.graphql_client.requests.get", return_value=partial_resp
     ) as mock_get:
         chunk = client.file_read_range("file-1", 10, 14)
 
     assert chunk == b"slice"
     mock_get.assert_called_once()
     assert mock_get.call_args.kwargs["headers"] == {"Range": "bytes=10-14"}
+
+    # 200 OK (e.g. local file server ignoring Range) slices client-side
+    full_resp = MagicMock(status_code=200, content=b"0123456789abcdefghij")
+    with patch("numerous._client.graphql_client.requests.get", return_value=full_resp):
+        assert client.file_read_range("file-1", 10, 14) == b"abcde"
+        assert client.file_read_range("file-1", 15) == b"fghij"
+        assert client.file_read_range("file-1", 500) == b""
+
+    # 416 Range Not Satisfiable maps to b"" (matching FileSystemClient)
+    eof_resp = MagicMock(status_code=416, content=b"")
+    with patch("numerous._client.graphql_client.requests.get", return_value=eof_resp):
+        assert client.file_read_range("file-1", 5000) == b""
 
 
 def test_task_controller_progress_message_and_task_logs() -> None:
@@ -174,24 +285,31 @@ def test_task_controller_progress_message_and_task_logs() -> None:
 
     gql = Mock(GQLClient)
     gql.task_instance_update_progress = AsyncMock()
-    gql.execute = AsyncMock(return_value=MagicMock())
-    gql.get_data = Mock(
-        return_value={
-            "taskInstance": {
-                "workload": {
-                    "logs": {
-                        "edges": [
-                            {"timestamp": "2026-01-01T12:00:01Z", "text": "step 1"},
-                            {"timestamp": "2026-01-01T12:00:02Z", "text": "step 2"},
-                        ],
-                        "pageInfo": {
-                            "endCursor": "2026-01-01T12:00:02Z",
-                            "hasNextPage": False,
-                        },
+    gql.task_instance_logs = AsyncMock(
+        return_value=TaskInstanceLogs.model_validate(
+            {
+                "taskInstance": {
+                    "workload": {
+                        "logs": {
+                            "edges": [
+                                {
+                                    "timestamp": "2026-01-01T12:00:01.1234Z",
+                                    "text": "step 1",
+                                },
+                                {
+                                    "timestamp": "2026-01-01T12:00:02.123456789+00:00",
+                                    "text": "step 2",
+                                },
+                            ],
+                            "pageInfo": {
+                                "endCursor": "2026-01-01T12:00:02.123456789Z",
+                                "hasNextPage": False,
+                            },
+                        }
                     }
                 }
             }
-        }
+        )
     )
 
     client = GraphQLClient(gql, "org-1", "token")
@@ -204,6 +322,17 @@ def test_task_controller_progress_message_and_task_logs() -> None:
         headers={"Authorization": "Bearer token"},
     )
 
-    page = client.task_instance_logs("inst-1", last=50, after="2026-01-01T12:00:00Z")
+    page = client.task_instance_logs("inst-1", last=50)
     assert [e.text for e in page.entries] == ["step 1", "step 2"]
-    assert page.end_cursor == "2026-01-01T12:00:02Z"
+    assert page.entries[0].timestamp == datetime(
+        2026, 1, 1, 12, 0, 1, 123400, tzinfo=timezone.utc
+    )
+    assert page.entries[1].timestamp == datetime(
+        2026, 1, 1, 12, 0, 2, 123456, tzinfo=timezone.utc
+    )
+    assert page.end_cursor == "2026-01-01T12:00:02.123456789Z"
+
+    # PlatformTaskStore._parse_created_at handles variable-length RFC3339Nano too
+    store = PlatformTaskStore(client, "org", "deploy-1")
+    parsed = store._parse_created_at("2026-12-02T05:58:31.0389Z")  # noqa: SLF001
+    assert parsed == datetime(2026, 12, 2, 5, 58, 31, 38900, tzinfo=timezone.utc)

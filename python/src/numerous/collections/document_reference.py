@@ -71,7 +71,7 @@ class DocumentReference:
         """
         base64_data = dict_to_base64(data)
         self._client.document_set(self.collection_id, self.key, base64_data)
-        self._cached_data = base64_data
+        self._cached_data = None
 
     def get(self) -> dict[str, Any] | None:
         """

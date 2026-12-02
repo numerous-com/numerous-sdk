@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any, BinaryIO, Callable, Optional
 
 import requests
+from pydantic import TypeAdapter, ValidationError
 
 from numerous._client.graphql.collection_create import (
     CollectionCreateCollectionCreateCollectionOrganizationMismatch,
@@ -53,6 +54,12 @@ from .graphql.collection_document_in_collection import (
 from .graphql.collection_documents import (
     CollectionDocumentsCollectionCollection,
     CollectionDocumentsCollectionCollectionDocumentsEdgesNode,
+)
+from .graphql.collection_documents_with_data import (
+    CollectionDocumentsWithDataCollectionCollection,
+)
+from .graphql.collection_documents_with_tags import (
+    CollectionDocumentsWithTagsCollectionCollection,
 )
 from .graphql.collection_file import (
     CollectionFileCollectionFileCollectionFile,
@@ -124,6 +131,10 @@ _FILE_TRANSFER_TIMEOUT_SECONDS_ = (30.0, 300.0)
 _FILE_TRANSFER_ATTEMPTS_ = 3
 _FILE_TRANSFER_BACKOFF_SECONDS_ = 1.0
 _FILE_TRANSFER_RETRY_STATUSES_ = frozenset({429, 500, 502, 503, 504})
+_HTTP_OK = 200
+_HTTP_PARTIAL_CONTENT = 206
+_HTTP_RANGE_NOT_SATISFIABLE = 416
+_DATETIME_ADAPTER: TypeAdapter[datetime] = TypeAdapter(datetime)
 
 
 def _transfer_with_retries(
@@ -198,35 +209,6 @@ class GraphQLClient:
         return self._loop.await_coro(
             self._collection_reference(collection_key, parent_collection_id)
         )
-
-    def collection_delete(self, collection_id: str) -> None:
-        return self._loop.await_coro(self._collection_delete(collection_id))
-
-    async def _collection_delete(self, collection_id: str) -> None:
-        query = """
-        mutation CollectionDelete($id: ID!) {
-          collectionDelete(id: $id) {
-            __typename
-            ... on Collection { id key }
-            ... on CollectionNotFound { id }
-            ... on CollectionNotEmpty { id }
-          }
-        }
-        """
-        response = await self._gql.execute(
-            query=query,
-            operation_name="CollectionDelete",
-            variables={"id": collection_id},
-            headers=self._headers,
-        )
-        data = self._gql.get_data(response)
-        result = data.get("collectionDelete") or {}
-        typename = result.get("__typename")
-        if typename == "CollectionNotFound":
-            raise ParentCollectionNotFoundError(collection_id=collection_id)
-        if typename == "CollectionNotEmpty":
-            msg = f"Collection '{collection_id}' is not empty and cannot be deleted."
-            raise ValueError(msg)
 
     def collection_tags(self, collection_id: str) -> list[Tag]:
         return self._loop.await_coro(self._collection_tags(collection_id))
@@ -351,78 +333,56 @@ class GraphQLClient:
         include_data: bool,
         include_tags: bool,
     ) -> tuple[list[CollectionDocumentIdentifier], bool, str]:
-        extra_fields = []
         if include_data:
-            extra_fields.append("data")
-        if include_tags:
-            extra_fields.append("tags { key value }")
-        fields_str = "\n".join(extra_fields)
-        query = f"""
-        query CollectionDocumentsBatch(
-          $collectionID: ID!, $tag: TagInput, $after: ID, $first: Int
-        ) {{
-          collection(id: $collectionID) {{
-            __typename
-            ... on Collection {{
-              documents(after: $after, first: $first, tag: $tag) {{
-                edges {{
-                  node {{
-                    id
-                    key
-                    {fields_str}
-                  }}
-                }}
-                pageInfo {{
-                  hasNextPage
-                  endCursor
-                }}
-              }}
-            }}
-          }}
-        }}
-        """
-        variables: dict[str, Any] = {
-            "collectionID": collection_id,
-            "tag": (
-                {"key": tag_input.key, "value": tag_input.value}
-                if tag_input is not None
-                else None
-            ),
-            "after": end_cursor or None,
-            "first": COLLECTED_OBJECTS_NUMBER,
-        }
-        response = await self._gql.execute(
-            query=query,
-            operation_name="CollectionDocumentsBatch",
-            variables=variables,
+            data_resp = await self._gql.collection_documents_with_data(
+                collection_id,
+                tag_input,
+                after=end_cursor,
+                first=COLLECTED_OBJECTS_NUMBER,
+                headers=self._headers,
+            )
+            data_col = data_resp.collection
+            if not isinstance(
+                data_col, CollectionDocumentsWithDataCollectionCollection
+            ):
+                return [], False, ""
+            results = [
+                CollectionDocumentIdentifier(
+                    id=edge.node.id,
+                    key=edge.node.key,
+                    data=edge.node.data,
+                    tags=(
+                        {t.key: t.value for t in edge.node.tags}
+                        if include_tags
+                        else None
+                    ),
+                )
+                for edge in data_col.documents.edges
+            ]
+            page_info = data_col.documents.page_info
+            return results, page_info.has_next_page, page_info.end_cursor or ""
+
+        tags_resp = await self._gql.collection_documents_with_tags(
+            collection_id,
+            tag_input,
+            after=end_cursor,
+            first=COLLECTED_OBJECTS_NUMBER,
             headers=self._headers,
         )
-        payload = self._gql.get_data(response)
-        collection = payload.get("collection")
-        if (
-            not isinstance(collection, dict)
-            or collection.get("__typename") != "Collection"
-        ):
+        tags_col = tags_resp.collection
+        if not isinstance(tags_col, CollectionDocumentsWithTagsCollectionCollection):
             return [], False, ""
-
-        documents = collection.get("documents") or {}
-        edges = documents.get("edges") or []
-        page_info = documents.get("pageInfo") or {}
-
         results = [
-            doc
-            for edge in edges
-            if (
-                doc := _parse_document_batch_edge(
-                    edge, include_data=include_data, include_tags=include_tags
-                )
+            CollectionDocumentIdentifier(
+                id=edge.node.id,
+                key=edge.node.key,
+                data=None,
+                tags={t.key: t.value for t in edge.node.tags},
             )
-            is not None
+            for edge in tags_col.documents.edges
         ]
-
-        next_cursor = page_info.get("endCursor") or ""
-        has_next_page = bool(page_info.get("hasNextPage", False))
-        return results, has_next_page, next_cursor
+        tags_page_info = tags_col.documents.page_info
+        return results, tags_page_info.has_next_page, tags_page_info.end_cursor or ""
 
     def collection_files(
         self, collection_id: str, end_cursor: str, tag: Tag | None
@@ -728,7 +688,17 @@ class GraphQLClient:
                 timeout=_FILE_TRANSFER_TIMEOUT_SECONDS_,
             )
         )
+        if response.status_code == _HTTP_RANGE_NOT_SATISFIABLE:
+            return b""
         response.raise_for_status()
+        if response.status_code == _HTTP_PARTIAL_CONTENT:
+            return response.content
+        if response.status_code == _HTTP_OK:
+            return (
+                response.content[start : end + 1]
+                if end is not None
+                else response.content[start:]
+            )
         return response.content
 
     def file_open(self, file_id: str) -> BinaryIO:
@@ -878,122 +848,49 @@ class GraphQLClient:
         self,
         task_instance_id: str,
         last: int | None = None,
-        after: datetime | str | None = None,
     ) -> TaskLogsPage:
         return self._loop.await_coro(
-            self._task_instance_logs(task_instance_id, last=last, after=after)
+            self._task_instance_logs(task_instance_id, last=last)
         )
 
     async def _task_instance_logs(
         self,
         task_instance_id: str,
         last: int | None = None,
-        after: datetime | str | None = None,
     ) -> TaskLogsPage:
-        after_str = after.isoformat() if isinstance(after, datetime) else after
-        if after_str is not None:
-            query = """
-            query TaskInstanceLogs($taskInstanceID: ID!, $last: Int, $after: Time) {
-              taskInstance(taskInstanceID: $taskInstanceID) {
-                workload {
-                  logs(last: $last, after: $after) {
-                    edges {
-                      timestamp
-                      text
-                    }
-                    pageInfo {
-                      endCursor
-                      hasNextPage
-                    }
-                  }
-                }
-              }
-            }
-            """
-            variables: dict[str, Any] = {
-                "taskInstanceID": task_instance_id,
-                "last": last,
-                "after": after_str,
-            }
-        else:
-            query = """
-            query TaskInstanceLogs($taskInstanceID: ID!, $last: Int) {
-              taskInstance(taskInstanceID: $taskInstanceID) {
-                workload {
-                  logs(last: $last) {
-                    edges {
-                      timestamp
-                      text
-                    }
-                    pageInfo {
-                      endCursor
-                      hasNextPage
-                    }
-                  }
-                }
-              }
-            }
-            """
-            variables = {
-                "taskInstanceID": task_instance_id,
-                "last": last,
-            }
-
-        response = await self._gql.execute(
-            query=query,
-            operation_name="TaskInstanceLogs",
-            variables=variables,
+        response = await self._gql.task_instance_logs(
+            task_instance_id=task_instance_id,
+            last=last,
             headers=self._headers,
         )
-        data = self._gql.get_data(response)
-        instance = data.get("taskInstance") or {}
-        workload = instance.get("workload") or {}
-        logs = workload.get("logs") or {}
-        raw_edges = logs.get("edges") or []
-        page_info = logs.get("pageInfo") or {}
+        instance = response.task_instance
+        if instance is None:
+            return TaskLogsPage(entries=[], end_cursor=None, has_next_page=False)
 
-        entries: list[TaskLogEntry] = []
-        for edge in raw_edges:
-            if not isinstance(edge, dict):
-                continue
-            raw_ts = edge.get("timestamp", "")
-            ts = (
-                datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
-                if isinstance(raw_ts, str) and raw_ts
-                else datetime.now().astimezone()
+        logs = instance.workload.logs
+        entries = [
+            TaskLogEntry(
+                timestamp=_parse_timestamp(edge.timestamp),
+                text=edge.text,
             )
-            entries.append(TaskLogEntry(timestamp=ts, text=str(edge.get("text", ""))))
-
+            for edge in logs.edges
+        ]
         return TaskLogsPage(
             entries=entries,
-            end_cursor=page_info.get("endCursor"),
-            has_next_page=bool(page_info.get("hasNextPage", False)),
+            end_cursor=logs.page_info.end_cursor,
+            has_next_page=logs.page_info.has_next_page,
         )
 
 
-def _parse_document_batch_edge(
-    edge: Any,  # noqa: ANN401
-    *,
-    include_data: bool,
-    include_tags: bool,
-) -> CollectionDocumentIdentifier | None:
-    node = edge.get("node") if isinstance(edge, dict) else None
-    if not isinstance(node, dict):
-        return None
-    tags_dict: dict[str, str] | None = None
-    if include_tags:
-        raw_tags = node.get("tags") or []
-        tags_dict = {
-            t["key"]: t["value"]
-            for t in raw_tags
-            if isinstance(t, dict) and "key" in t and "value" in t
-        }
-    return CollectionDocumentIdentifier(
-        id=node["id"],
-        key=node["key"],
-        data=node.get("data") if include_data else None,
-        tags=tags_dict,
-    )
+def _parse_timestamp(value: Any) -> datetime:  # noqa: ANN401
+    if isinstance(value, datetime):
+        return value
+    if isinstance(value, str) and value:
+        try:
+            return _DATETIME_ADAPTER.validate_python(value)
+        except (ValidationError, ValueError):
+            pass
+    return datetime.now().astimezone()
 
 
 def _tag_input_strict(tag: Tag) -> TagInput:

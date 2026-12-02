@@ -218,13 +218,10 @@ def stop_task_instance(instance_id: str) -> Optional[TaskInstanceState]:
 def get_task_logs(
     instance_id: str,
     last: Optional[int] = None,
-    after: datetime | str | None = None,
 ) -> TaskLogsPage:
-    """Fetch logs for a task instance, optionally paginating after a cursor."""
+    """Fetch recent logs for a task instance."""
     if _platform_context is not None:
-        return _platform_context.client.task_instance_logs(
-            instance_id, last=last, after=after
-        )
+        return _platform_context.client.task_instance_logs(instance_id, last=last)
     return TaskLogsPage(entries=[], end_cursor=None, has_next_page=False)
 
 

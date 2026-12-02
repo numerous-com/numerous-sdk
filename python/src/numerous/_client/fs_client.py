@@ -15,7 +15,6 @@ from numerous.collections._client import (
     CollectionIdentifier,
     Tag,
 )
-from numerous.collections.exceptions import ParentCollectionNotFoundError
 
 
 def _atomic_write_bytes(path: Path, data: bytes) -> None:
@@ -267,7 +266,9 @@ class FileSystemClient:
         return self._base_path / collection_id / ".collection.meta.json"
 
     def _file_index_entry(self, file_id: str) -> FileIndexEntry:
-        return FileIndexEntry.load(self._base_path / self.FILE_INDEX_DIR / file_id)
+        entry = FileIndexEntry.load(self._base_path / self.FILE_INDEX_DIR / file_id)
+        self._migrate_legacy_file(entry.collection_id, entry.file_key)
+        return entry
 
     def _file_metadata_path(self, collection_id: str, file_key: str) -> Path:
         return self._base_path / collection_id / f"{_escape(file_key)}.file.meta.json"
@@ -275,8 +276,42 @@ class FileSystemClient:
     def _file_data_path(self, collection_id: str, file_key: str) -> Path:
         return self._base_path / collection_id / f"{_escape(file_key)}.file.data"
 
+    def _migrate_legacy_file(self, collection_id: str, file_key: str) -> None:
+        new_meta = self._file_metadata_path(collection_id, file_key)
+        if new_meta.exists():
+            return
+        legacy_stem = _legacy_escape(file_key)
+        if legacy_stem == _escape(file_key):
+            return
+        col_dir = self._base_path / collection_id
+        legacy_meta = col_dir / f"{legacy_stem}.file.meta.json"
+        if not legacy_meta.is_file():
+            return
+        if FileSystemFileMetadata.load(legacy_meta).file_key != file_key:
+            return
+        legacy_meta.replace(new_meta)
+        legacy_data = col_dir / f"{legacy_stem}.file.data"
+        new_data = self._file_data_path(collection_id, file_key)
+        if legacy_data.is_file() and not new_data.exists():
+            legacy_data.replace(new_data)
+
     def _document_path(self, collection_id: str, document_key: str) -> Path:
         return self._base_path / collection_id / f"{_escape(document_key)}.doc.json"
+
+    def _resolve_document_path(self, collection_id: str, document_key: str) -> Path:
+        path = self._document_path(collection_id, document_key)
+        if path.exists():
+            return path
+        col_dir = self._base_path / collection_id
+        legacy_path = col_dir / f"{document_key}.doc.json"
+        if legacy_path != path and legacy_path.is_file():
+            try:
+                legacy_path.resolve().relative_to(col_dir.resolve())
+            except ValueError:
+                return path
+            path.parent.mkdir(parents=True, exist_ok=True)
+            legacy_path.replace(path)
+        return path
 
     def _document_path_from_id(self, document_id: str) -> Path:
         return self._base_path / (document_id + ".doc.json")
@@ -306,28 +341,6 @@ class FileSystemClient:
         collection_path = self._base_path / collection_relpath
         collection_path.mkdir(parents=True, exist_ok=True)
         return CollectionIdentifier(id=collection_id, key=collection_key)
-
-    def collection_delete(self, collection_id: str) -> None:
-        col_path = self._base_path / collection_id
-        if not col_path.exists() or not col_path.is_dir():
-            raise ParentCollectionNotFoundError(collection_id=collection_id)
-
-        for item in col_path.iterdir():
-            if item.name == ".collection.meta.json":
-                continue
-            if (
-                item.is_dir()
-                or item.name.endswith(".doc.json")
-                or item.name.endswith(".file.meta.json")
-            ):
-                msg = (
-                    f"Collection '{collection_id}' is not empty and cannot be deleted."
-                )
-                raise ValueError(msg)
-
-        metadata_path = self._collection_metadata_path(collection_id)
-        metadata_path.unlink(missing_ok=True)
-        col_path.rmdir()
 
     def collection_collections(
         self,
@@ -382,8 +395,16 @@ class FileSystemClient:
                 continue
 
             raw_stem = doc_path.name.removesuffix(".doc.json")
-            doc_id = str(doc_path.relative_to(self._base_path).with_name(raw_stem))
             doc_key = _unescape(raw_stem)
+            expected_stem = _escape(doc_key)
+            resolved_path = doc_path
+            if raw_stem != expected_stem:
+                migrated_path = col_path / f"{expected_stem}.doc.json"
+                if not migrated_path.exists():
+                    doc_path.replace(migrated_path)
+                    resolved_path = migrated_path
+                    raw_stem = expected_stem
+            doc_id = str(resolved_path.relative_to(self._base_path).with_name(raw_stem))
             results.append(
                 CollectionDocumentIdentifier(
                     id=doc_id,
@@ -448,7 +469,7 @@ class FileSystemClient:
     def document_reference(
         self, collection_id: str, document_key: str
     ) -> CollectionDocumentIdentifier | None:
-        path = self._document_path(collection_id, document_key)
+        path = self._resolve_document_path(collection_id, document_key)
         if not path.exists():
             return None
 
@@ -477,7 +498,7 @@ class FileSystemClient:
     def document_set(
         self, collection_id: str, document_key: str, encoded_data: str
     ) -> None:
-        path = self._document_path(collection_id, document_key)
+        path = self._resolve_document_path(collection_id, document_key)
         data = base64_to_dict(encoded_data)
         if path.exists():
             doc = FileSystemCollectionDocument.load(path)
@@ -514,6 +535,7 @@ class FileSystemClient:
     def file_reference(
         self, collection_id: str, file_key: str
     ) -> CollectionFileIdentifier | None:
+        self._migrate_legacy_file(collection_id, file_key)
         meta_path = self._file_metadata_path(collection_id, file_key)
         if meta_path.exists():
             meta = FileSystemFileMetadata.load(meta_path)
@@ -660,6 +682,10 @@ class FileSystemClient:
 
 def _escape(key: str) -> str:
     return quote(key, safe="._-")
+
+
+def _legacy_escape(key: str) -> str:
+    return key.replace("/", "__")
 
 
 def _unescape(encoded: str) -> str:

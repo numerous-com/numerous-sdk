@@ -58,6 +58,25 @@ from .collection_documents import (
     CollectionDocumentsCollectionCollectionDocumentsPageInfo,
     CollectionDocumentsCollectionCollectionNotFound,
 )
+from .collection_documents_with_data import (
+    CollectionDocumentsWithData,
+    CollectionDocumentsWithDataCollectionCollection,
+    CollectionDocumentsWithDataCollectionCollectionDocuments,
+    CollectionDocumentsWithDataCollectionCollectionDocumentsEdges,
+    CollectionDocumentsWithDataCollectionCollectionDocumentsEdgesNode,
+    CollectionDocumentsWithDataCollectionCollectionDocumentsPageInfo,
+    CollectionDocumentsWithDataCollectionCollectionNotFound,
+)
+from .collection_documents_with_tags import (
+    CollectionDocumentsWithTags,
+    CollectionDocumentsWithTagsCollectionCollection,
+    CollectionDocumentsWithTagsCollectionCollectionDocuments,
+    CollectionDocumentsWithTagsCollectionCollectionDocumentsEdges,
+    CollectionDocumentsWithTagsCollectionCollectionDocumentsEdgesNode,
+    CollectionDocumentsWithTagsCollectionCollectionDocumentsEdgesNodeTags,
+    CollectionDocumentsWithTagsCollectionCollectionDocumentsPageInfo,
+    CollectionDocumentsWithTagsCollectionCollectionNotFound,
+)
 from .collection_file import (
     CollectionFile,
     CollectionFileCollectionFileCollectionFile,
@@ -187,6 +206,14 @@ from .organization_by_id import (
     OrganizationByIDOrganizationByIdOrganizationNotFound,
 )
 from .task_instance import TaskInstance, TaskInstanceTaskInstance
+from .task_instance_logs import (
+    TaskInstanceLogs,
+    TaskInstanceLogsTaskInstance,
+    TaskInstanceLogsTaskInstanceWorkload,
+    TaskInstanceLogsTaskInstanceWorkloadLogs,
+    TaskInstanceLogsTaskInstanceWorkloadLogsEdges,
+    TaskInstanceLogsTaskInstanceWorkloadLogsPageInfo,
+)
 from .task_instance_set_output import (
     TaskInstanceSetOutput,
     TaskInstanceSetOutputTaskInstanceSetOutput,
@@ -260,6 +287,21 @@ __all__ = [
     "CollectionDocumentsCollectionCollectionDocumentsEdgesNode",
     "CollectionDocumentsCollectionCollectionDocumentsPageInfo",
     "CollectionDocumentsCollectionCollectionNotFound",
+    "CollectionDocumentsWithData",
+    "CollectionDocumentsWithDataCollectionCollection",
+    "CollectionDocumentsWithDataCollectionCollectionDocuments",
+    "CollectionDocumentsWithDataCollectionCollectionDocumentsEdges",
+    "CollectionDocumentsWithDataCollectionCollectionDocumentsEdgesNode",
+    "CollectionDocumentsWithDataCollectionCollectionDocumentsPageInfo",
+    "CollectionDocumentsWithDataCollectionCollectionNotFound",
+    "CollectionDocumentsWithTags",
+    "CollectionDocumentsWithTagsCollectionCollection",
+    "CollectionDocumentsWithTagsCollectionCollectionDocuments",
+    "CollectionDocumentsWithTagsCollectionCollectionDocumentsEdges",
+    "CollectionDocumentsWithTagsCollectionCollectionDocumentsEdgesNode",
+    "CollectionDocumentsWithTagsCollectionCollectionDocumentsEdgesNodeTags",
+    "CollectionDocumentsWithTagsCollectionCollectionDocumentsPageInfo",
+    "CollectionDocumentsWithTagsCollectionCollectionNotFound",
     "CollectionFile",
     "CollectionFileCollectionFileCollectionFile",
     "CollectionFileCollectionFileCollectionFileNotFound",
@@ -338,7 +380,13 @@ __all__ = [
     "TaskInstanceDataProgress",
     "TaskInstanceDataTask",
     "TaskInstanceDataWorkload",
+    "TaskInstanceLogs",
     "TaskInstanceLogsInput",
+    "TaskInstanceLogsTaskInstance",
+    "TaskInstanceLogsTaskInstanceWorkload",
+    "TaskInstanceLogsTaskInstanceWorkloadLogs",
+    "TaskInstanceLogsTaskInstanceWorkloadLogsEdges",
+    "TaskInstanceLogsTaskInstanceWorkloadLogsPageInfo",
     "TaskInstanceSetOutput",
     "TaskInstanceSetOutputTaskInstanceSetOutput",
     "TaskInstanceTaskInstance",
