@@ -188,3 +188,49 @@ jobs:
         with:
           name: cli-coverage
           path: cli-coverage.txt
+
+  publish-coverage-badges:
+    name: Publish coverage badges
+    if: ${{ github.ref == 'refs/heads/main' }}
+    needs: [test-sdk, test-cli]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: coverage-badges
+      cancel-in-progress: true
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: sdk-coverage
+          path: ${{ runner.temp }}/coverage
+      - uses: actions/download-artifact@v4
+        with:
+          name: cli-coverage
+          path: ${{ runner.temp }}/coverage
+      - name: Commit badge data to the badges branch
+        env:
+          COVERAGE_DIR: ${{ runner.temp }}/coverage
+        run: |
+          if git fetch --depth=1 origin badges; then
+            git switch -c badges FETCH_HEAD
+          else
+            git switch --orphan badges
+          fi
+          badge() {
+            local pct
+            pct=$(tr -d '[:space:]' < "$COVERAGE_DIR/$1-coverage.txt")
+            color=$(awk -v p="${pct%\%}" 'BEGIN { print (p >= 80 ? "brightgreen" : p >= 65 ? "yellow" : p >= 50 ? "orange" : "red") }')
+            printf '{"schemaVersion":1,"label":"%s","message":"%s","color":"%s"}\n' "$2" "$pct" "$color" > "$1-coverage.json"
+          }
+          badge sdk "SDK coverage"
+          badge cli "CLI coverage"
+          git add sdk-coverage.json cli-coverage.json
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "chore: coverage badges for ${GITHUB_SHA::7}"
+          git push -q origin badges

@@ -3,8 +3,8 @@
 [![pypi badge](https://img.shields.io/pypi/v/numerous)](https://pypi.python.org/pypi/numerous)
 [![Validate workflow badge](https://github.com/numerous-com/numerous-sdk/actions/workflows/validate.yml/badge.svg)](https://github.com/numerous-com/numerous-sdk/actions/workflows/validate.yml)
 [![Release workflow badge](https://github.com/numerous-com/numerous-sdk/actions/workflows/release.yml/badge.svg)](https://github.com/numerous-com/numerous-sdk/actions/workflows/release.yml)
-![cli coverage badge](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/jfeodor/a9b9bfdfa0620696fba9e76223790f53/raw/cli-coverage.json)
-![sdk coverage badge](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/jfeodor/a9b9bfdfa0620696fba9e76223790f53/raw/sdk-coverage.json)
+![cli coverage badge](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/numerous-com/numerous-sdk/badges/cli-coverage.json)
+![sdk coverage badge](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/numerous-com/numerous-sdk/badges/sdk-coverage.json)
 
 Welcome to the Numerous Developer Documentation page!
 

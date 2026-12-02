@@ -1,72 +1,15 @@
 name: Release
 
 on:
-  workflow_run:
-    workflows: [Validate]
-    types:
-      - completed
-    branches:
-      - main
   workflow_dispatch:
 
 jobs:
-  publish-sdk-coverage:
-    name: Publish SDK test coverage
-    if: ${{ github.event_name == 'workflow_run' }}
-    timeout-minutes: 5
-    runs-on: ubuntu-latest
-    environment: main
-    permissions:
-      actions: read
-    steps:
-      - name: Download coverage percentage
-        uses: dawidd6/action-download-artifact@v7
-        with:
-          run_id: ${{ github.event.workflow_run.id }}
-          name: sdk-coverage
-      - run: awk '{print "COVERAGE_PCT=" $1}' sdk-coverage.txt >> $GITHUB_ENV
-      - uses: schneegans/dynamic-badges-action@v1.7.0
-        with:
-          auth: ${{ secrets.GIST_ACCESS_TOKEN }}
-          gistID: a9b9bfdfa0620696fba9e76223790f53
-          filename: sdk-coverage.json
-          label: SDK coverage
-          message: ${{ env.COVERAGE_PCT }}
-          minColorRange: 50
-          maxColorRange: 80
-          valColorRange: ${{ env.COVERAGE_PCT }}
-
-  publish-cli-coverage:
-    name: Publish CLI test coverage
-    if: ${{ github.event_name == 'workflow_run' }}
-    runs-on: ubuntu-latest
-    environment: main
-    permissions:
-      actions: read
-    steps:
-      - name: Download coverage percentage
-        uses: dawidd6/action-download-artifact@v7
-        with:
-          run_id: ${{ github.event.workflow_run.id }}
-          name: cli-coverage
-      - run: awk '{print "COVERAGE_PCT=" $1}' cli-coverage.txt >> $GITHUB_ENV
-      - uses: schneegans/dynamic-badges-action@v1.7.0
-        with:
-          auth: ${{ secrets.GIST_ACCESS_TOKEN }}
-          gistID: a9b9bfdfa0620696fba9e76223790f53
-          filename: cli-coverage.json
-          label: CLI coverage
-          message: ${{ env.COVERAGE_PCT }}
-          minColorRange: 50
-          maxColorRange: 80
-          valColorRange: ${{ env.COVERAGE_PCT }}
-
   release:
     name: Release
     runs-on: ubuntu-latest
     environment: main
     timeout-minutes: 15
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+    if: ${{ github.ref == 'refs/heads/main' }}
     concurrency:
       group: release-main
       cancel-in-progress: false
