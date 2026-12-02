@@ -242,7 +242,7 @@ func (s *conformanceServer) dispatch(opName string, vars map[string]any) map[str
 		return s.dispatchCollectionTagMutation(opName, vars)
 	case "CollectionCollections":
 		return s.dispatchCollectionCollections(vars)
-	case "CollectionDocuments", "CollectionDocumentsBatch":
+	case "CollectionDocuments", "CollectionDocumentsWithData", "CollectionDocumentsWithTags":
 		return s.dispatchCollectionDocuments(opName, vars)
 	case "CollectionDocumentInCollection":
 		return s.dispatchDocumentInCollection(vars)
@@ -464,7 +464,8 @@ func (s *conformanceServer) dispatchCollectionCollections(vars map[string]any) m
 
 func (s *conformanceServer) dispatchCollectionDocuments(opName string, vars map[string]any) map[string]any {
 	after := stringVar(vars, "after")
-	isBatch := opName == "CollectionDocumentsBatch"
+	includeData := opName == "CollectionDocumentsWithData"
+	includeTags := includeData || opName == "CollectionDocumentsWithTags"
 
 	var node map[string]any
 	hasNext := false
@@ -472,16 +473,20 @@ func (s *conformanceServer) dispatchCollectionDocuments(opName string, vars map[
 
 	if after == "" {
 		node = map[string]any{"__typename": "CollectionDocument", "id": "doc-1", "key": "d1"}
-		if isBatch {
+		if includeData {
 			node["data"] = b64JSON(map[string]any{"n": 1})
+		}
+		if includeTags {
 			node["tags"] = []map[string]any{{"key": "tier", "value": "gold"}}
 		}
 		hasNext = true
 		cursor = "doc-1"
 	} else {
 		node = map[string]any{"__typename": "CollectionDocument", "id": "doc-2", "key": "d2"}
-		if isBatch {
+		if includeData {
 			node["data"] = b64JSON(map[string]any{"n": fixtureSecondDocNum})
+		}
+		if includeTags {
 			node["tags"] = []map[string]any{{"key": "tier", "value": "silver"}}
 		}
 	}
@@ -708,7 +713,7 @@ func (s *conformanceServer) dispatchTaskInstance(vars map[string]any) map[string
 					"input":     b64JSON(map[string]any{"steps": fixtureTaskSteps}),
 					"output":    nil,
 					"progress":  map[string]any{"value": percentProgressHalf},
-					"workload":  map[string]any{"status": "RUNNING", "exitCode": nil},
+					"workload":  map[string]any{"status": "RUNNING", "exitCode": nil, "stoppedReason": nil},
 				},
 			},
 		}
@@ -723,7 +728,7 @@ func (s *conformanceServer) dispatchTaskInstance(vars map[string]any) map[string
 				"input":     b64JSON(map[string]any{"steps": fixtureTaskSteps}),
 				"output":    b64JSON(map[string]any{"result": fixtureTaskResult}),
 				"progress":  map[string]any{"value": percentProgressFull},
-				"workload":  map[string]any{"status": "STOPPED", "exitCode": exitCodeOK},
+				"workload":  map[string]any{"status": "STOPPED", "exitCode": exitCodeOK, "stoppedReason": nil},
 			},
 		},
 	}
@@ -740,7 +745,7 @@ func (s *conformanceServer) dispatchTaskInstances(vars map[string]any) map[strin
 					"input":     b64JSON(map[string]any{"steps": fixtureTaskSteps}),
 					"output":    b64JSON(map[string]any{"result": fixtureTaskResult}),
 					"progress":  map[string]any{"value": percentProgressFull},
-					"workload":  map[string]any{"status": "STOPPED", "exitCode": exitCodeOK},
+					"workload":  map[string]any{"status": "STOPPED", "exitCode": exitCodeOK, "stoppedReason": nil},
 				},
 			},
 		},

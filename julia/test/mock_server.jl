@@ -300,7 +300,9 @@ function _dispatch_gql(
                 ),
             )
         end
-    elseif op == "CollectionDocuments" || op == "CollectionDocumentsBatch"
+    elseif op in (
+        "CollectionDocuments", "CollectionDocumentsWithData", "CollectionDocumentsWithTags"
+    )
         encoded1 = dict_to_base64(Dict("k" => 1))
         encoded2 = dict_to_base64(Dict("k" => 2))
         after = get(vars, "after", nothing)
@@ -308,8 +310,10 @@ function _dispatch_gql(
             node1 = Dict{String,Any}(
                 "__typename" => "CollectionDocument", "id" => "doc-1", "key" => "d1"
             )
-            if op == "CollectionDocumentsBatch"
+            if op == "CollectionDocumentsWithData"
                 node1["data"] = encoded1
+                node1["tags"] = [Dict("key" => "tier", "value" => "gold")]
+            elseif op == "CollectionDocumentsWithTags"
                 node1["tags"] = [Dict("key" => "tier", "value" => "gold")]
             end
             return Dict(
@@ -332,8 +336,10 @@ function _dispatch_gql(
             node2 = Dict{String,Any}(
                 "__typename" => "CollectionDocument", "id" => "doc-2", "key" => "d2"
             )
-            if op == "CollectionDocumentsBatch"
+            if op == "CollectionDocumentsWithData"
                 node2["data"] = encoded2
+                node2["tags"] = [Dict("key" => "tier", "value" => "silver")]
+            elseif op == "CollectionDocumentsWithTags"
                 node2["tags"] = [Dict("key" => "tier", "value" => "silver")]
             end
             return Dict(

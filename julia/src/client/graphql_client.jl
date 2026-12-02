@@ -279,13 +279,13 @@ function client_collection_documents(
     include_data::Bool = false,
     include_tags::Bool = false,
 )::Tuple{Vector{CollectionDocumentIdentifier},Bool,String}
-    query = if (include_data || include_tags)
-        _gql_collection_documents_batch(include_data, include_tags)
+    query, op_name = if include_data
+        GQL_COLLECTION_DOCUMENTS_WITH_DATA, "CollectionDocumentsWithData"
+    elseif include_tags
+        GQL_COLLECTION_DOCUMENTS_WITH_TAGS, "CollectionDocumentsWithTags"
     else
-        GQL_COLLECTION_DOCUMENTS
+        GQL_COLLECTION_DOCUMENTS, "CollectionDocuments"
     end
-    op_name =
-        (include_data || include_tags) ? "CollectionDocumentsBatch" : "CollectionDocuments"
     vars = Dict{String,Any}(
         "collectionID" => String(collection_id),
         "tag" => _tag_var(tag),

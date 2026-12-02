@@ -245,44 +245,78 @@ query CollectionDocuments(
 }
 """
 
-function _gql_collection_documents_batch(include_data::Bool, include_tags::Bool)::String
-    extra = String[]
-    include_data && push!(extra, "data")
-    include_tags && push!(extra, "tags { key value }")
-    extra_fields = join(extra, "\n              ")
-    return """
-    query CollectionDocumentsBatch(
-      \$collectionID: ID!
-      \$tag: TagInput
-      \$after: ID
-      \$first: Int
-    ) {
-      collection(id: \$collectionID) {
-        __typename
-        ... on Collection {
-          id
-          key
-          documents(after: \$after, first: \$first, tag: \$tag) {
-            edges {
-              node {
-                __typename
-                ... on CollectionDocument {
-                  id
-                  key
-                  $(extra_fields)
-                }
+const GQL_COLLECTION_DOCUMENTS_WITH_TAGS = """
+query CollectionDocumentsWithTags(
+  \$collectionID: ID!
+  \$tag: TagInput
+  \$after: ID
+  \$first: Int
+) {
+  collection(id: \$collectionID) {
+    __typename
+    ... on Collection {
+      id
+      key
+      documents(after: \$after, first: \$first, tag: \$tag) {
+        edges {
+          node {
+            __typename
+            ... on CollectionDocument {
+              id
+              key
+              tags {
+                key
+                value
               }
-            }
-            pageInfo {
-              hasNextPage
-              endCursor
             }
           }
         }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
       }
     }
-    """
-end
+  }
+}
+"""
+
+const GQL_COLLECTION_DOCUMENTS_WITH_DATA = """
+query CollectionDocumentsWithData(
+  \$collectionID: ID!
+  \$tag: TagInput
+  \$after: ID
+  \$first: Int
+) {
+  collection(id: \$collectionID) {
+    __typename
+    ... on Collection {
+      id
+      key
+      documents(after: \$after, first: \$first, tag: \$tag) {
+        edges {
+          node {
+            __typename
+            ... on CollectionDocument {
+              id
+              key
+              data
+              tags {
+                key
+                value
+              }
+            }
+          }
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+      }
+    }
+  }
+}
+"""
 
 const GQL_COLLECTION_FILE_CREATE = """
 mutation CollectionFileCreate(\$collectionID: ID!, \$key: ID!) {

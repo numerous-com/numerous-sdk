@@ -76,12 +76,6 @@ func TestAllSDKQueriesValidateAgainstSharedSchema(t *testing.T) {
 
 	jlQueries := extractJuliaQueries(t, string(jlRaw))
 
-	// Operations targeting platform PR #55 extensions not yet in shared/schema.gql on main.
-	pendingPlatformExtensions := map[string]bool{
-		"GQL_COLLECTION_DELETE":             true,
-		"GQL_TASK_INSTANCE_LOGS_WITH_AFTER": true,
-	}
-
 	jlOps := make(map[string]bool)
 	for constName, queryStr := range jlQueries {
 		doc, jlParseErr := parser.ParseQuery(&ast.Source{Name: constName, Input: queryStr})
@@ -93,10 +87,6 @@ func TestAllSDKQueriesValidateAgainstSharedSchema(t *testing.T) {
 		opName := doc.Operations[0].Name
 		require.NotEmpty(t, opName, "julia constant %s must have an explicit operation name", constName)
 		jlOps[opName] = true
-
-		if pendingPlatformExtensions[constName] {
-			continue
-		}
 
 		errs := validator.Validate(schema, doc)
 		require.Empty(t, errs, "julia query %s (%s) failed schema validation: %v", constName, opName, errs)
