@@ -37,6 +37,7 @@ from numerous.collections._client import (
     Tag,
 )
 from numerous.collections.exceptions import (
+    CollectionNotEmptyError,
     OrganizationMismatchError,
     ParentCollectionNotFoundError,
 )
@@ -209,6 +210,20 @@ class GraphQLClient:
         return self._loop.await_coro(
             self._collection_reference(collection_key, parent_collection_id)
         )
+
+    def collection_delete(self, collection_id: str) -> None:
+        self._loop.await_coro(self._collection_delete(collection_id))
+
+    async def _collection_delete(self, collection_id: str) -> None:
+        response = await self._gql.collection_delete(
+            collection_id,
+            headers=self._headers,
+        )
+        result = response.collection_delete
+        if isinstance(result, fragments.CollectionNotFound):
+            raise ParentCollectionNotFoundError(collection_id=result.id)
+        if isinstance(result, fragments.CollectionNotEmpty):
+            raise CollectionNotEmptyError(collection_id=result.id)
 
     def collection_tags(self, collection_id: str) -> list[Tag]:
         return self._loop.await_coro(self._collection_tags(collection_id))
@@ -848,19 +863,25 @@ class GraphQLClient:
         self,
         task_instance_id: str,
         last: int | None = None,
+        after: datetime | str | None = None,
     ) -> TaskLogsPage:
         return self._loop.await_coro(
-            self._task_instance_logs(task_instance_id, last=last)
+            self._task_instance_logs(task_instance_id, last=last, after=after)
         )
 
     async def _task_instance_logs(
         self,
         task_instance_id: str,
         last: int | None = None,
+        after: datetime | str | None = None,
     ) -> TaskLogsPage:
+        after_val: str | None = (
+            after.isoformat() if isinstance(after, datetime) else after
+        )
         response = await self._gql.task_instance_logs(
             task_instance_id=task_instance_id,
             last=last,
+            after=after_val,
             headers=self._headers,
         )
         instance = response.task_instance

@@ -4,6 +4,8 @@ from typing import TYPE_CHECKING, Protocol
 
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from numerous._client.graphql.deployment_tasks import DeploymentTasks
     from numerous._client.graphql.task_instance import TaskInstanceTaskInstance
     from numerous._client.graphql.task_instance_set_output import (
@@ -60,4 +62,5 @@ class Client(Protocol):
         self,
         task_instance_id: str,
         last: int | None = None,
+        after: datetime | str | None = None,
     ) -> TaskLogsPage: ...

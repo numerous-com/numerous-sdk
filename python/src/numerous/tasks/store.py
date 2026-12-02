@@ -243,6 +243,7 @@ class PlatformTaskStore:
             result=result,
             workload=TaskWorkload.REMOTE,
             created_at=created_at,
+            stopped_reason=backend_instance.workload.stopped_reason,
         )
         state.controller = PlatformTaskController(state, self._client)
         return state

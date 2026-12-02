@@ -265,3 +265,7 @@ class CollectionReference:
 
         """
         self._client.collection_tag_delete(self.id, key)
+
+    def delete(self) -> None:
+        """Delete this collection if it is empty."""
+        self._client.collection_delete(self.id)

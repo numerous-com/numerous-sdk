@@ -15,6 +15,10 @@ from numerous.collections._client import (
     CollectionIdentifier,
     Tag,
 )
+from numerous.collections.exceptions import (
+    CollectionNotEmptyError,
+    ParentCollectionNotFoundError,
+)
 
 
 def _atomic_write_bytes(path: Path, data: bytes) -> None:
@@ -341,6 +345,25 @@ class FileSystemClient:
         collection_path = self._base_path / collection_relpath
         collection_path.mkdir(parents=True, exist_ok=True)
         return CollectionIdentifier(id=collection_id, key=collection_key)
+
+    def collection_delete(self, collection_id: str) -> None:
+        col_path = self._base_path / collection_id
+        if not col_path.exists() or not col_path.is_dir():
+            raise ParentCollectionNotFoundError(collection_id=collection_id)
+
+        for item in col_path.iterdir():
+            if item.name == ".collection.meta.json":
+                continue
+            if (
+                item.is_dir()
+                or item.name.endswith(".doc.json")
+                or item.name.endswith(".file.meta.json")
+            ):
+                raise CollectionNotEmptyError(collection_id=collection_id)
+
+        metadata_path = self._collection_metadata_path(collection_id)
+        metadata_path.unlink(missing_ok=True)
+        col_path.rmdir()
 
     def collection_collections(
         self,

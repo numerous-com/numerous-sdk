@@ -26,6 +26,10 @@ fragment CollectionNotFound on CollectionNotFound {
   id
 }
 
+fragment CollectionNotEmpty on CollectionNotEmpty {
+  id
+}
+
 fragment CollectionOrganizationMismatch on CollectionOrganizationMismatch {
   parentID
   parentOrganizationID
@@ -71,6 +75,21 @@ mutation CollectionCreate($organizationID: ID!, $key: ID!, $parentID: ID) {
     }
     ... on CollectionOrganizationMismatch {
       ...CollectionOrganizationMismatch
+    }
+  }
+}
+
+mutation CollectionDelete($id: ID!) {
+  collectionDelete(id: $id) {
+    __typename
+    ... on Collection {
+      ...CollectionReference
+    }
+    ... on CollectionNotFound {
+      ...CollectionNotFound
+    }
+    ... on CollectionNotEmpty {
+      ...CollectionNotEmpty
     }
   }
 }
@@ -412,6 +431,7 @@ fragment TaskInstanceData on TaskInstance {
   workload {
     status
     exitCode
+    stoppedReason
   }
 }
 
@@ -482,10 +502,10 @@ mutation TaskStop($taskInstanceID: ID!) {
   }
 }
 
-query TaskInstanceLogs($taskInstanceID: ID!, $last: Int) {
+query TaskInstanceLogs($taskInstanceID: ID!, $last: Int, $after: Time) {
   taskInstance(taskInstanceID: $taskInstanceID) {
     workload {
-      logs(last: $last) {
+      logs(last: $last, after: $after) {
         edges {
           timestamp
           text

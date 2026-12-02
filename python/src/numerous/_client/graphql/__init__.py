@@ -18,6 +18,12 @@ from .collection_create import (
     CollectionCreateCollectionCreateCollectionNotFound,
     CollectionCreateCollectionCreateCollectionOrganizationMismatch,
 )
+from .collection_delete import (
+    CollectionDelete,
+    CollectionDeleteCollectionDeleteCollection,
+    CollectionDeleteCollectionDeleteCollectionNotEmpty,
+    CollectionDeleteCollectionDeleteCollectionNotFound,
+)
 from .collection_document import (
     CollectionDocument,
     CollectionDocumentCollectionDocumentCollectionDocument,
@@ -154,6 +160,7 @@ from .fragments import (
     CollectionFileNotFound,
     CollectionFileReference,
     CollectionFileReferenceTags,
+    CollectionNotEmpty,
     CollectionNotFound,
     CollectionOrganizationMismatch,
     CollectionReference,
@@ -258,6 +265,10 @@ __all__ = [
     "CollectionCreateCollectionCreateCollection",
     "CollectionCreateCollectionCreateCollectionNotFound",
     "CollectionCreateCollectionCreateCollectionOrganizationMismatch",
+    "CollectionDelete",
+    "CollectionDeleteCollectionDeleteCollection",
+    "CollectionDeleteCollectionDeleteCollectionNotEmpty",
+    "CollectionDeleteCollectionDeleteCollectionNotFound",
     "CollectionDocument",
     "CollectionDocumentCollectionDocumentCollectionDocument",
     "CollectionDocumentCollectionDocumentCollectionDocumentNotFound",
@@ -327,6 +338,7 @@ __all__ = [
     "CollectionFilesCollectionCollectionFilesEdgesNode",
     "CollectionFilesCollectionCollectionFilesPageInfo",
     "CollectionFilesCollectionCollectionNotFound",
+    "CollectionNotEmpty",
     "CollectionNotFound",
     "CollectionOrganizationMismatch",
     "CollectionReference",

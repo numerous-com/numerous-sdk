@@ -65,6 +65,7 @@ class TaskInstanceResponseData:
     task_id: str
     status: TaskWorkloadStatus = TaskWorkloadStatus.PENDING
     exit_code: int | None = None
+    stopped_reason: str | None = None
     input_data: str | None = None
     output_data: str | None = None
     progress_value: float | None = None
@@ -77,6 +78,7 @@ class TaskInstanceResponseData:
             "workload": {
                 "status": self.status,
                 "exitCode": self.exit_code,
+                "stoppedReason": self.stopped_reason,
             },
             "input": self.input_data,
             "output": self.output_data,

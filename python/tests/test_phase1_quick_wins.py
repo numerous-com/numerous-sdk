@@ -6,18 +6,26 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
+import pytest
+
 from numerous._client.fs_client import FileSystemClient
 from numerous._client.graphql.client import Client as GQLClient
+from numerous._client.graphql.collection_delete import CollectionDelete
 from numerous._client.graphql.collection_documents_with_data import (
     CollectionDocumentsWithData,
 )
 from numerous._client.graphql.collection_documents_with_tags import (
     CollectionDocumentsWithTags,
 )
+from numerous._client.graphql.task_instance import TaskInstanceTaskInstance
 from numerous._client.graphql.task_instance_logs import TaskInstanceLogs
 from numerous._client.graphql_client import GraphQLClient
 from numerous._utils.jsonbase64 import dict_to_base64
 from numerous.collections.collection_reference import CollectionReference
+from numerous.collections.exceptions import (
+    CollectionNotEmptyError,
+    ParentCollectionNotFoundError,
+)
 from numerous.tasks.context import _current_inputs, get_task_inputs
 from numerous.tasks.controller import LocalTaskController, PlatformTaskController
 from numerous.tasks.serialization import deserialize_task_inputs
@@ -27,8 +35,6 @@ from numerous.tasks.types import TaskInstanceState, TaskStatus, TaskWorkload
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import pytest
 
 EXPECTED_LOCAL_PROGRESS = 0.4
 
@@ -331,8 +337,135 @@ def test_task_controller_progress_message_and_task_logs() -> None:
         2026, 1, 1, 12, 0, 2, 123456, tzinfo=timezone.utc
     )
     assert page.end_cursor == "2026-01-01T12:00:02.123456789Z"
+    gql.task_instance_logs.assert_called_with(
+        task_instance_id="inst-1",
+        last=50,
+        after=None,
+        headers={"Authorization": "Bearer token"},
+    )
+
+    # Passing end_cursor string or datetime forwards `after` to GraphQL
+    client.task_instance_logs("inst-1", last=25, after=page.end_cursor)
+    gql.task_instance_logs.assert_called_with(
+        task_instance_id="inst-1",
+        last=25,
+        after="2026-01-01T12:00:02.123456789Z",
+        headers={"Authorization": "Bearer token"},
+    )
+
+    after_dt = datetime(2026, 1, 1, 12, 0, 5, tzinfo=timezone.utc)
+    client.task_instance_logs("inst-1", after=after_dt)
+    gql.task_instance_logs.assert_called_with(
+        task_instance_id="inst-1",
+        last=None,
+        after="2026-01-01T12:00:05+00:00",
+        headers={"Authorization": "Bearer token"},
+    )
 
     # PlatformTaskStore._parse_created_at handles variable-length RFC3339Nano too
     store = PlatformTaskStore(client, "org", "deploy-1")
     parsed = store._parse_created_at("2026-12-02T05:58:31.0389Z")  # noqa: SLF001
     assert parsed == datetime(2026, 12, 2, 5, 58, 31, 38900, tzinfo=timezone.utc)
+
+    # PlatformTaskStore._backend_to_state populates stopped_reason from workload
+    backend_inst = TaskInstanceTaskInstance.model_validate(
+        {
+            "id": "inst-oom",
+            "task": {"id": "sim"},
+            "createdAt": "2026-12-02T05:58:31.0389Z",
+            "input": None,
+            "output": None,
+            "progress": {"value": None},
+            "workload": {
+                "status": "ERROR",
+                "exitCode": 137,
+                "stoppedReason": "OutOfMemoryError: Container killed",
+            },
+        }
+    )
+    oom_state = store._backend_to_state(backend_inst)  # noqa: SLF001
+    assert oom_state.status == TaskStatus.FAILED
+    assert oom_state.stopped_reason == "OutOfMemoryError: Container killed"
+
+
+def test_collection_delete_filesystem_client(tmp_path: Path) -> None:
+    client = FileSystemClient(tmp_path)
+    root_id = client.collection_reference("root")
+    root = CollectionReference(root_id.key, root_id.id, client)
+
+    empty_child = root.collection("empty-child")
+    empty_child.tag("env", "test")
+    empty_child.delete()
+    assert not (tmp_path / empty_child.id).exists()
+
+    with pytest.raises(ParentCollectionNotFoundError) as not_found_exc:
+        empty_child.delete()
+    assert not_found_exc.value.collection_id == empty_child.id
+
+    non_empty_doc = root.collection("with-doc")
+    non_empty_doc.document("d1").set({"a": 1})
+    with pytest.raises(CollectionNotEmptyError) as not_empty_exc:
+        non_empty_doc.delete()
+    assert not_empty_exc.value.collection_id == non_empty_doc.id
+
+    non_empty_doc.document("d1").delete()
+    non_empty_doc.delete()
+    assert not (tmp_path / non_empty_doc.id).exists()
+
+    non_empty_parent = root.collection("with-child")
+    nested = non_empty_parent.collection("nested")
+    with pytest.raises(CollectionNotEmptyError):
+        non_empty_parent.delete()
+    nested.delete()
+    non_empty_parent.delete()
+    assert not (tmp_path / non_empty_parent.id).exists()
+
+
+def test_collection_delete_graphql_client() -> None:
+    gql = Mock(GQLClient)
+    client = GraphQLClient(gql, "org-1", "token")
+
+    gql.collection_delete = AsyncMock(
+        return_value=CollectionDelete.model_validate(
+            {
+                "collectionDelete": {
+                    "__typename": "Collection",
+                    "id": "col-1",
+                    "key": "empty",
+                }
+            }
+        )
+    )
+    client.collection_delete("col-1")
+    gql.collection_delete.assert_called_once_with(
+        "col-1",
+        headers={"Authorization": "Bearer token"},
+    )
+
+    gql.collection_delete = AsyncMock(
+        return_value=CollectionDelete.model_validate(
+            {
+                "collectionDelete": {
+                    "__typename": "CollectionNotFound",
+                    "id": "col-missing",
+                }
+            }
+        )
+    )
+    with pytest.raises(ParentCollectionNotFoundError) as not_found_exc:
+        client.collection_delete("col-missing")
+    assert not_found_exc.value.collection_id == "col-missing"
+
+    gql.collection_delete = AsyncMock(
+        return_value=CollectionDelete.model_validate(
+            {
+                "collectionDelete": {
+                    "__typename": "CollectionNotEmpty",
+                    "id": "col-busy",
+                }
+            }
+        )
+    )
+    with pytest.raises(CollectionNotEmptyError) as not_empty_exc:
+        client.collection_delete("col-busy")
+    assert not_empty_exc.value.collection_id == "col-busy"

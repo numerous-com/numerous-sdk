@@ -7,6 +7,7 @@ from .async_base_client import AsyncBaseClient
 from .base_model import UNSET, UnsetType
 from .collection_collections import CollectionCollections
 from .collection_create import CollectionCreate
+from .collection_delete import CollectionDelete
 from .collection_document import CollectionDocument
 from .collection_document_delete import CollectionDocumentDelete
 from .collection_document_in_collection import CollectionDocumentInCollection
@@ -99,6 +100,48 @@ class Client(AsyncBaseClient):
         )
         data = self.get_data(response)
         return CollectionCreate.model_validate(data)
+
+    async def collection_delete(self, id: str, **kwargs: Any) -> CollectionDelete:
+        query = gql(
+            """
+            mutation CollectionDelete($id: ID!) {
+              collectionDelete(id: $id) {
+                __typename
+                ... on Collection {
+                  ...CollectionReference
+                }
+                ... on CollectionNotFound {
+                  ...CollectionNotFound
+                }
+                ... on CollectionNotEmpty {
+                  ...CollectionNotEmpty
+                }
+              }
+            }
+
+            fragment CollectionNotEmpty on CollectionNotEmpty {
+              id
+            }
+
+            fragment CollectionNotFound on CollectionNotFound {
+              id
+            }
+
+            fragment CollectionReference on Collection {
+              id
+              key
+            }
+            """
+        )
+        variables: Dict[str, object] = {"id": id}
+        response = await self.execute(
+            query=query,
+            operation_name="CollectionDelete",
+            variables=variables,
+            **kwargs
+        )
+        data = self.get_data(response)
+        return CollectionDelete.model_validate(data)
 
     async def collection_tags(
         self, collection_id: str, **kwargs: Any
@@ -920,6 +963,7 @@ class Client(AsyncBaseClient):
               workload {
                 status
                 exitCode
+                stoppedReason
               }
             }
             """
@@ -960,6 +1004,7 @@ class Client(AsyncBaseClient):
               workload {
                 status
                 exitCode
+                stoppedReason
               }
             }
             """
@@ -1086,14 +1131,15 @@ class Client(AsyncBaseClient):
         self,
         task_instance_id: str,
         last: Union[Optional[int], UnsetType] = UNSET,
+        after: Union[Optional[Any], UnsetType] = UNSET,
         **kwargs: Any
     ) -> TaskInstanceLogs:
         query = gql(
             """
-            query TaskInstanceLogs($taskInstanceID: ID!, $last: Int) {
+            query TaskInstanceLogs($taskInstanceID: ID!, $last: Int, $after: Time) {
               taskInstance(taskInstanceID: $taskInstanceID) {
                 workload {
-                  logs(last: $last) {
+                  logs(last: $last, after: $after) {
                     edges {
                       timestamp
                       text
@@ -1111,6 +1157,7 @@ class Client(AsyncBaseClient):
         variables: Dict[str, object] = {
             "taskInstanceID": task_instance_id,
             "last": last,
+            "after": after,
         }
         response = await self.execute(
             query=query,
