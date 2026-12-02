@@ -9,6 +9,14 @@ class ParentCollectionNotFoundError(Exception):
         super().__init__(self._msg)
 
 
+class CollectionNotEmptyError(Exception):
+    _msg = "Collection is not empty"
+
+    def __init__(self, collection_id: str) -> None:
+        self.collection_id = collection_id
+        super().__init__(f"{self._msg}: {collection_id}")
+
+
 class OrganizationMismatchError(Exception):
     _msg = "Organization mismatch"
 

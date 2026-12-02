@@ -7,6 +7,7 @@ from .async_base_client import AsyncBaseClient
 from .base_model import UNSET, UnsetType
 from .collection_collections import CollectionCollections
 from .collection_create import CollectionCreate
+from .collection_delete import CollectionDelete
 from .collection_document import CollectionDocument
 from .collection_document_delete import CollectionDocumentDelete
 from .collection_document_in_collection import CollectionDocumentInCollection
@@ -14,6 +15,8 @@ from .collection_document_set import CollectionDocumentSet
 from .collection_document_tag_add import CollectionDocumentTagAdd
 from .collection_document_tag_delete import CollectionDocumentTagDelete
 from .collection_documents import CollectionDocuments
+from .collection_documents_with_data import CollectionDocumentsWithData
+from .collection_documents_with_tags import CollectionDocumentsWithTags
 from .collection_file import CollectionFile
 from .collection_file_create import CollectionFileCreate
 from .collection_file_delete import CollectionFileDelete
@@ -27,6 +30,7 @@ from .deployment_tasks import DeploymentTasks
 from .input_types import TagInput
 from .organization_by_id import OrganizationByID
 from .task_instance import TaskInstance
+from .task_instance_logs import TaskInstanceLogs
 from .task_instance_set_output import TaskInstanceSetOutput
 from .task_instance_update_progress import TaskInstanceUpdateProgress
 from .task_instances import TaskInstances
@@ -96,6 +100,48 @@ class Client(AsyncBaseClient):
         )
         data = self.get_data(response)
         return CollectionCreate.model_validate(data)
+
+    async def collection_delete(self, id: str, **kwargs: Any) -> CollectionDelete:
+        query = gql(
+            """
+            mutation CollectionDelete($id: ID!) {
+              collectionDelete(id: $id) {
+                __typename
+                ... on Collection {
+                  ...CollectionReference
+                }
+                ... on CollectionNotFound {
+                  ...CollectionNotFound
+                }
+                ... on CollectionNotEmpty {
+                  ...CollectionNotEmpty
+                }
+              }
+            }
+
+            fragment CollectionNotEmpty on CollectionNotEmpty {
+              id
+            }
+
+            fragment CollectionNotFound on CollectionNotFound {
+              id
+            }
+
+            fragment CollectionReference on Collection {
+              id
+              key
+            }
+            """
+        )
+        variables: Dict[str, object] = {"id": id}
+        response = await self.execute(
+            query=query,
+            operation_name="CollectionDelete",
+            variables=variables,
+            **kwargs
+        )
+        data = self.get_data(response)
+        return CollectionDelete.model_validate(data)
 
     async def collection_tags(
         self, collection_id: str, **kwargs: Any
@@ -516,6 +562,121 @@ class Client(AsyncBaseClient):
         data = self.get_data(response)
         return CollectionDocuments.model_validate(data)
 
+    async def collection_documents_with_tags(
+        self,
+        collection_id: str,
+        tag: Union[Optional[TagInput], UnsetType] = UNSET,
+        after: Union[Optional[str], UnsetType] = UNSET,
+        first: Union[Optional[int], UnsetType] = UNSET,
+        **kwargs: Any
+    ) -> CollectionDocumentsWithTags:
+        query = gql(
+            """
+            query CollectionDocumentsWithTags($collectionID: ID!, $tag: TagInput, $after: ID, $first: Int) {
+              collection(id: $collectionID) {
+                __typename
+                ... on Collection {
+                  id
+                  key
+                  documents(after: $after, first: $first, tag: $tag) {
+                    edges {
+                      node {
+                        __typename
+                        ... on CollectionDocument {
+                          id
+                          key
+                          tags {
+                            key
+                            value
+                          }
+                        }
+                      }
+                    }
+                    pageInfo {
+                      hasNextPage
+                      endCursor
+                    }
+                  }
+                }
+              }
+            }
+            """
+        )
+        variables: Dict[str, object] = {
+            "collectionID": collection_id,
+            "tag": tag,
+            "after": after,
+            "first": first,
+        }
+        response = await self.execute(
+            query=query,
+            operation_name="CollectionDocumentsWithTags",
+            variables=variables,
+            **kwargs
+        )
+        data = self.get_data(response)
+        return CollectionDocumentsWithTags.model_validate(data)
+
+    async def collection_documents_with_data(
+        self,
+        collection_id: str,
+        tag: Union[Optional[TagInput], UnsetType] = UNSET,
+        after: Union[Optional[str], UnsetType] = UNSET,
+        first: Union[Optional[int], UnsetType] = UNSET,
+        **kwargs: Any
+    ) -> CollectionDocumentsWithData:
+        query = gql(
+            """
+            query CollectionDocumentsWithData($collectionID: ID!, $tag: TagInput, $after: ID, $first: Int) {
+              collection(id: $collectionID) {
+                __typename
+                ... on Collection {
+                  id
+                  key
+                  documents(after: $after, first: $first, tag: $tag) {
+                    edges {
+                      node {
+                        __typename
+                        ... on CollectionDocument {
+                          ...CollectionDocumentWithData
+                        }
+                      }
+                    }
+                    pageInfo {
+                      hasNextPage
+                      endCursor
+                    }
+                  }
+                }
+              }
+            }
+
+            fragment CollectionDocumentWithData on CollectionDocument {
+              id
+              key
+              data
+              tags {
+                key
+                value
+              }
+            }
+            """
+        )
+        variables: Dict[str, object] = {
+            "collectionID": collection_id,
+            "tag": tag,
+            "after": after,
+            "first": first,
+        }
+        response = await self.execute(
+            query=query,
+            operation_name="CollectionDocumentsWithData",
+            variables=variables,
+            **kwargs
+        )
+        data = self.get_data(response)
+        return CollectionDocumentsWithData.model_validate(data)
+
     async def collection_file_create(
         self, collection_id: str, key: str, **kwargs: Any
     ) -> CollectionFileCreate:
@@ -802,6 +963,7 @@ class Client(AsyncBaseClient):
               workload {
                 status
                 exitCode
+                stoppedReason
               }
             }
             """
@@ -842,6 +1004,7 @@ class Client(AsyncBaseClient):
               workload {
                 status
                 exitCode
+                stoppedReason
               }
             }
             """
@@ -963,6 +1126,47 @@ class Client(AsyncBaseClient):
         )
         data = self.get_data(response)
         return TaskStop.model_validate(data)
+
+    async def task_instance_logs(
+        self,
+        task_instance_id: str,
+        last: Union[Optional[int], UnsetType] = UNSET,
+        after: Union[Optional[Any], UnsetType] = UNSET,
+        **kwargs: Any
+    ) -> TaskInstanceLogs:
+        query = gql(
+            """
+            query TaskInstanceLogs($taskInstanceID: ID!, $last: Int, $after: Time) {
+              taskInstance(taskInstanceID: $taskInstanceID) {
+                workload {
+                  logs(last: $last, after: $after) {
+                    edges {
+                      timestamp
+                      text
+                    }
+                    pageInfo {
+                      endCursor
+                      hasNextPage
+                    }
+                  }
+                }
+              }
+            }
+            """
+        )
+        variables: Dict[str, object] = {
+            "taskInstanceID": task_instance_id,
+            "last": last,
+            "after": after,
+        }
+        response = await self.execute(
+            query=query,
+            operation_name="TaskInstanceLogs",
+            variables=variables,
+            **kwargs
+        )
+        data = self.get_data(response)
+        return TaskInstanceLogs.model_validate(data)
 
     async def organization_by_id(
         self, organization_id: str, **kwargs: Any

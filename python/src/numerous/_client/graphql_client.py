@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import io
 import time
-from typing import TYPE_CHECKING, BinaryIO, Callable, Optional
+from datetime import datetime
+from typing import TYPE_CHECKING, Any, BinaryIO, Callable, Optional
 
 import requests
+from pydantic import TypeAdapter, ValidationError
 
 from numerous._client.graphql.collection_create import (
     CollectionCreateCollectionCreateCollectionOrganizationMismatch,
@@ -35,10 +37,12 @@ from numerous.collections._client import (
     Tag,
 )
 from numerous.collections.exceptions import (
+    CollectionNotEmptyError,
     OrganizationMismatchError,
     ParentCollectionNotFoundError,
 )
 from numerous.organization._client import OrganizationData
+from numerous.tasks.types import TaskLogEntry, TaskLogsPage
 
 from .graphql import fragments
 from .graphql.collection_collections import (
@@ -51,6 +55,12 @@ from .graphql.collection_document_in_collection import (
 from .graphql.collection_documents import (
     CollectionDocumentsCollectionCollection,
     CollectionDocumentsCollectionCollectionDocumentsEdgesNode,
+)
+from .graphql.collection_documents_with_data import (
+    CollectionDocumentsWithDataCollectionCollection,
+)
+from .graphql.collection_documents_with_tags import (
+    CollectionDocumentsWithTagsCollectionCollection,
 )
 from .graphql.collection_file import (
     CollectionFileCollectionFileCollectionFile,
@@ -121,7 +131,12 @@ _FILE_TRANSFER_TIMEOUT_SECONDS_ = (30.0, 300.0)
 # idempotent, so connection errors, timeouts and transient statuses are retried.
 _FILE_TRANSFER_ATTEMPTS_ = 3
 _FILE_TRANSFER_BACKOFF_SECONDS_ = 1.0
+_DEFAULT_TASK_LOGS_LIMIT = 100
 _FILE_TRANSFER_RETRY_STATUSES_ = frozenset({429, 500, 502, 503, 504})
+_HTTP_OK = 200
+_HTTP_PARTIAL_CONTENT = 206
+_HTTP_RANGE_NOT_SATISFIABLE = 416
+_DATETIME_ADAPTER: TypeAdapter[datetime] = TypeAdapter(datetime)
 
 
 def _transfer_with_retries(
@@ -197,6 +212,20 @@ class GraphQLClient:
             self._collection_reference(collection_key, parent_collection_id)
         )
 
+    def collection_delete(self, collection_id: str) -> None:
+        self._loop.await_coro(self._collection_delete(collection_id))
+
+    async def _collection_delete(self, collection_id: str) -> None:
+        response = await self._gql.collection_delete(
+            collection_id,
+            headers=self._headers,
+        )
+        result = response.collection_delete
+        if isinstance(result, fragments.CollectionNotFound):
+            raise ParentCollectionNotFoundError(collection_id=result.id)
+        if isinstance(result, fragments.CollectionNotEmpty):
+            raise CollectionNotEmptyError(collection_id=result.id)
+
     def collection_tags(self, collection_id: str) -> list[Tag]:
         return self._loop.await_coro(self._collection_tags(collection_id))
 
@@ -248,10 +277,22 @@ class GraphQLClient:
         return result, has_next_page, end_cursor
 
     def collection_documents(
-        self, collection_id: str, end_cursor: str, tag: Tag | None
+        self,
+        collection_id: str,
+        end_cursor: str,
+        tag: Tag | None,
+        *,
+        include_data: bool = False,
+        include_tags: bool = False,
     ) -> tuple[list[CollectionDocumentIdentifier], bool, str]:
         return self._loop.await_coro(
-            self._collection_documents(collection_id, end_cursor, _tag_input(tag))
+            self._collection_documents(
+                collection_id,
+                end_cursor,
+                _tag_input(tag),
+                include_data=include_data,
+                include_tags=include_tags,
+            )
         )
 
     async def _collection_documents(
@@ -259,7 +300,19 @@ class GraphQLClient:
         collection_id: str,
         end_cursor: str,
         tag_input: TagInput | None,
+        *,
+        include_data: bool = False,
+        include_tags: bool = False,
     ) -> tuple[list[CollectionDocumentIdentifier], bool, str]:
+        if include_data or include_tags:
+            return await self._collection_documents_batch(
+                collection_id,
+                end_cursor,
+                tag_input,
+                include_data=include_data,
+                include_tags=include_tags,
+            )
+
         response = await self._gql.collection_documents(
             collection_id,
             tag_input,
@@ -286,6 +339,66 @@ class GraphQLClient:
         has_next_page = page_info.has_next_page
 
         return results, has_next_page, end_cursor
+
+    async def _collection_documents_batch(
+        self,
+        collection_id: str,
+        end_cursor: str,
+        tag_input: TagInput | None,
+        *,
+        include_data: bool,
+        include_tags: bool,
+    ) -> tuple[list[CollectionDocumentIdentifier], bool, str]:
+        if include_data:
+            data_resp = await self._gql.collection_documents_with_data(
+                collection_id,
+                tag_input,
+                after=end_cursor,
+                first=COLLECTED_OBJECTS_NUMBER,
+                headers=self._headers,
+            )
+            data_col = data_resp.collection
+            if not isinstance(
+                data_col, CollectionDocumentsWithDataCollectionCollection
+            ):
+                return [], False, ""
+            results = [
+                CollectionDocumentIdentifier(
+                    id=edge.node.id,
+                    key=edge.node.key,
+                    data=edge.node.data,
+                    tags=(
+                        {t.key: t.value for t in edge.node.tags}
+                        if include_tags
+                        else None
+                    ),
+                )
+                for edge in data_col.documents.edges
+            ]
+            page_info = data_col.documents.page_info
+            return results, page_info.has_next_page, page_info.end_cursor or ""
+
+        tags_resp = await self._gql.collection_documents_with_tags(
+            collection_id,
+            tag_input,
+            after=end_cursor,
+            first=COLLECTED_OBJECTS_NUMBER,
+            headers=self._headers,
+        )
+        tags_col = tags_resp.collection
+        if not isinstance(tags_col, CollectionDocumentsWithTagsCollectionCollection):
+            return [], False, ""
+        results = [
+            CollectionDocumentIdentifier(
+                id=edge.node.id,
+                key=edge.node.key,
+                data=None,
+                tags={t.key: t.value for t in edge.node.tags},
+            )
+            for edge in tags_col.documents.edges
+        ]
+        tags_page_info = tags_col.documents.page_info
+        return results, tags_page_info.has_next_page, tags_page_info.end_cursor or ""
 
     def collection_files(
         self, collection_id: str, end_cursor: str, tag: Tag | None
@@ -560,6 +673,50 @@ class GraphQLClient:
     def file_read_bytes(self, file_id: str) -> bytes:
         return self._file_download(file_id).content
 
+    def file_download_url(self, file_id: str) -> str | None:
+        file = self._file_query(file_id)
+        if file is None or isinstance(
+            file, CollectionFileCollectionFileCollectionFileNotFound
+        ):
+            return None
+        return file.download_url
+
+    def file_read_range(
+        self, file_id: str, start: int, end: int | None = None
+    ) -> bytes:
+        if start < 0:
+            msg = f"Range start must be >= 0, got {start}"
+            raise ValueError(msg)
+        if end is not None and end < start:
+            msg = f"Range end ({end}) must be >= start ({start})"
+            raise ValueError(msg)
+
+        url = self.file_download_url(file_id)
+        if not url:
+            msg = "No download URL for this file."
+            raise ValueError(msg)
+
+        range_header = f"bytes={start}-{end}" if end is not None else f"bytes={start}-"
+        response = _transfer_with_retries(
+            lambda: requests.get(
+                url,
+                headers={"Range": range_header},
+                timeout=_FILE_TRANSFER_TIMEOUT_SECONDS_,
+            )
+        )
+        if response.status_code == _HTTP_RANGE_NOT_SATISFIABLE:
+            return b""
+        response.raise_for_status()
+        if response.status_code == _HTTP_PARTIAL_CONTENT:
+            return response.content
+        if response.status_code == _HTTP_OK:
+            return (
+                response.content[start : end + 1]
+                if end is not None
+                else response.content[start:]
+            )
+        return response.content
+
     def file_open(self, file_id: str) -> BinaryIO:
         return io.BytesIO(self._file_download(file_id).content)
 
@@ -702,6 +859,68 @@ class GraphQLClient:
                 headers=self._headers,
             )
         ).task_stop.task_instance_id
+
+    def task_instance_logs(
+        self,
+        task_instance_id: str,
+        last: int | None = None,
+        after: datetime | str | None = None,
+    ) -> TaskLogsPage:
+        return self._loop.await_coro(
+            self._task_instance_logs(task_instance_id, last=last, after=after)
+        )
+
+    async def _task_instance_logs(
+        self,
+        task_instance_id: str,
+        last: int | None = None,
+        after: datetime | str | None = None,
+    ) -> TaskLogsPage:
+        after_val: str | None = (
+            (after if after.tzinfo is not None else after.astimezone()).isoformat()
+            if isinstance(after, datetime)
+            else after
+        )
+        response = await self._gql.task_instance_logs(
+            task_instance_id=task_instance_id,
+            last=last,
+            after=after_val,
+            headers=self._headers,
+        )
+        instance = response.task_instance
+        if instance is None:
+            return TaskLogsPage(entries=[], end_cursor=None, has_next_page=False)
+
+        logs = instance.workload.logs
+        entries = [
+            TaskLogEntry(
+                timestamp=_parse_timestamp(edge.timestamp),
+                text=edge.text,
+            )
+            for edge in logs.edges
+        ]
+        effective_limit = last if last is not None else _DEFAULT_TASK_LOGS_LIMIT
+        has_next_page = logs.page_info.has_next_page or (
+            after_val is not None
+            and effective_limit > 0
+            and len(entries) >= effective_limit
+        )
+        return TaskLogsPage(
+            entries=entries,
+            end_cursor=logs.page_info.end_cursor,
+            has_next_page=has_next_page,
+        )
+
+
+def _parse_timestamp(value: Any) -> datetime:  # noqa: ANN401
+    if isinstance(value, datetime):
+        return value
+    if isinstance(value, str) and value:
+        try:
+            return _DATETIME_ADAPTER.validate_python(value)
+        except (ValidationError, ValueError):
+            pass
+    return datetime.now().astimezone()
 
 
 def _tag_input_strict(tag: Tag) -> TagInput:

@@ -18,6 +18,12 @@ from .collection_create import (
     CollectionCreateCollectionCreateCollectionNotFound,
     CollectionCreateCollectionCreateCollectionOrganizationMismatch,
 )
+from .collection_delete import (
+    CollectionDelete,
+    CollectionDeleteCollectionDeleteCollection,
+    CollectionDeleteCollectionDeleteCollectionNotEmpty,
+    CollectionDeleteCollectionDeleteCollectionNotFound,
+)
 from .collection_document import (
     CollectionDocument,
     CollectionDocumentCollectionDocumentCollectionDocument,
@@ -57,6 +63,25 @@ from .collection_documents import (
     CollectionDocumentsCollectionCollectionDocumentsEdgesNode,
     CollectionDocumentsCollectionCollectionDocumentsPageInfo,
     CollectionDocumentsCollectionCollectionNotFound,
+)
+from .collection_documents_with_data import (
+    CollectionDocumentsWithData,
+    CollectionDocumentsWithDataCollectionCollection,
+    CollectionDocumentsWithDataCollectionCollectionDocuments,
+    CollectionDocumentsWithDataCollectionCollectionDocumentsEdges,
+    CollectionDocumentsWithDataCollectionCollectionDocumentsEdgesNode,
+    CollectionDocumentsWithDataCollectionCollectionDocumentsPageInfo,
+    CollectionDocumentsWithDataCollectionCollectionNotFound,
+)
+from .collection_documents_with_tags import (
+    CollectionDocumentsWithTags,
+    CollectionDocumentsWithTagsCollectionCollection,
+    CollectionDocumentsWithTagsCollectionCollectionDocuments,
+    CollectionDocumentsWithTagsCollectionCollectionDocumentsEdges,
+    CollectionDocumentsWithTagsCollectionCollectionDocumentsEdgesNode,
+    CollectionDocumentsWithTagsCollectionCollectionDocumentsEdgesNodeTags,
+    CollectionDocumentsWithTagsCollectionCollectionDocumentsPageInfo,
+    CollectionDocumentsWithTagsCollectionCollectionNotFound,
 )
 from .collection_file import (
     CollectionFile,
@@ -135,6 +160,7 @@ from .fragments import (
     CollectionFileNotFound,
     CollectionFileReference,
     CollectionFileReferenceTags,
+    CollectionNotEmpty,
     CollectionNotFound,
     CollectionOrganizationMismatch,
     CollectionReference,
@@ -187,6 +213,14 @@ from .organization_by_id import (
     OrganizationByIDOrganizationByIdOrganizationNotFound,
 )
 from .task_instance import TaskInstance, TaskInstanceTaskInstance
+from .task_instance_logs import (
+    TaskInstanceLogs,
+    TaskInstanceLogsTaskInstance,
+    TaskInstanceLogsTaskInstanceWorkload,
+    TaskInstanceLogsTaskInstanceWorkloadLogs,
+    TaskInstanceLogsTaskInstanceWorkloadLogsEdges,
+    TaskInstanceLogsTaskInstanceWorkloadLogsPageInfo,
+)
 from .task_instance_set_output import (
     TaskInstanceSetOutput,
     TaskInstanceSetOutputTaskInstanceSetOutput,
@@ -231,6 +265,10 @@ __all__ = [
     "CollectionCreateCollectionCreateCollection",
     "CollectionCreateCollectionCreateCollectionNotFound",
     "CollectionCreateCollectionCreateCollectionOrganizationMismatch",
+    "CollectionDelete",
+    "CollectionDeleteCollectionDeleteCollection",
+    "CollectionDeleteCollectionDeleteCollectionNotEmpty",
+    "CollectionDeleteCollectionDeleteCollectionNotFound",
     "CollectionDocument",
     "CollectionDocumentCollectionDocumentCollectionDocument",
     "CollectionDocumentCollectionDocumentCollectionDocumentNotFound",
@@ -260,6 +298,21 @@ __all__ = [
     "CollectionDocumentsCollectionCollectionDocumentsEdgesNode",
     "CollectionDocumentsCollectionCollectionDocumentsPageInfo",
     "CollectionDocumentsCollectionCollectionNotFound",
+    "CollectionDocumentsWithData",
+    "CollectionDocumentsWithDataCollectionCollection",
+    "CollectionDocumentsWithDataCollectionCollectionDocuments",
+    "CollectionDocumentsWithDataCollectionCollectionDocumentsEdges",
+    "CollectionDocumentsWithDataCollectionCollectionDocumentsEdgesNode",
+    "CollectionDocumentsWithDataCollectionCollectionDocumentsPageInfo",
+    "CollectionDocumentsWithDataCollectionCollectionNotFound",
+    "CollectionDocumentsWithTags",
+    "CollectionDocumentsWithTagsCollectionCollection",
+    "CollectionDocumentsWithTagsCollectionCollectionDocuments",
+    "CollectionDocumentsWithTagsCollectionCollectionDocumentsEdges",
+    "CollectionDocumentsWithTagsCollectionCollectionDocumentsEdgesNode",
+    "CollectionDocumentsWithTagsCollectionCollectionDocumentsEdgesNodeTags",
+    "CollectionDocumentsWithTagsCollectionCollectionDocumentsPageInfo",
+    "CollectionDocumentsWithTagsCollectionCollectionNotFound",
     "CollectionFile",
     "CollectionFileCollectionFileCollectionFile",
     "CollectionFileCollectionFileCollectionFileNotFound",
@@ -285,6 +338,7 @@ __all__ = [
     "CollectionFilesCollectionCollectionFilesEdgesNode",
     "CollectionFilesCollectionCollectionFilesPageInfo",
     "CollectionFilesCollectionCollectionNotFound",
+    "CollectionNotEmpty",
     "CollectionNotFound",
     "CollectionOrganizationMismatch",
     "CollectionReference",
@@ -338,7 +392,13 @@ __all__ = [
     "TaskInstanceDataProgress",
     "TaskInstanceDataTask",
     "TaskInstanceDataWorkload",
+    "TaskInstanceLogs",
     "TaskInstanceLogsInput",
+    "TaskInstanceLogsTaskInstance",
+    "TaskInstanceLogsTaskInstanceWorkload",
+    "TaskInstanceLogsTaskInstanceWorkloadLogs",
+    "TaskInstanceLogsTaskInstanceWorkloadLogsEdges",
+    "TaskInstanceLogsTaskInstanceWorkloadLogsPageInfo",
     "TaskInstanceSetOutput",
     "TaskInstanceSetOutputTaskInstanceSetOutput",
     "TaskInstanceTaskInstance",

@@ -26,6 +26,10 @@ fragment CollectionNotFound on CollectionNotFound {
   id
 }
 
+fragment CollectionNotEmpty on CollectionNotEmpty {
+  id
+}
+
 fragment CollectionOrganizationMismatch on CollectionOrganizationMismatch {
   parentID
   parentOrganizationID
@@ -71,6 +75,21 @@ mutation CollectionCreate($organizationID: ID!, $key: ID!, $parentID: ID) {
     }
     ... on CollectionOrganizationMismatch {
       ...CollectionOrganizationMismatch
+    }
+  }
+}
+
+mutation CollectionDelete($id: ID!) {
+  collectionDelete(id: $id) {
+    __typename
+    ... on Collection {
+      ...CollectionReference
+    }
+    ... on CollectionNotFound {
+      ...CollectionNotFound
+    }
+    ... on CollectionNotEmpty {
+      ...CollectionNotEmpty
     }
   }
 }
@@ -242,6 +261,69 @@ query CollectionDocuments(
   }
 }
 
+query CollectionDocumentsWithTags(
+  $collectionID: ID!
+  $tag: TagInput
+  $after: ID
+  $first: Int
+) {
+  collection(id: $collectionID) {
+    __typename
+    ... on Collection {
+      id
+      key
+      documents(after: $after, first: $first, tag: $tag) {
+        edges {
+          node {
+            __typename
+            ... on CollectionDocument {
+              id
+              key
+              tags {
+                key
+                value
+              }
+            }
+          }
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+      }
+    }
+  }
+}
+
+query CollectionDocumentsWithData(
+  $collectionID: ID!
+  $tag: TagInput
+  $after: ID
+  $first: Int
+) {
+  collection(id: $collectionID) {
+    __typename
+    ... on Collection {
+      id
+      key
+      documents(after: $after, first: $first, tag: $tag) {
+        edges {
+          node {
+            __typename
+            ... on CollectionDocument {
+              ...CollectionDocumentWithData
+            }
+          }
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+      }
+    }
+  }
+}
+
 ###############################################################################
 ## End of Documents
 ###############################################################################
@@ -349,6 +431,7 @@ fragment TaskInstanceData on TaskInstance {
   workload {
     status
     exitCode
+    stoppedReason
   }
 }
 
@@ -416,6 +499,23 @@ mutation TaskInstanceSetOutput($taskInstanceID: ID!, $value: String!) {
 mutation TaskStop($taskInstanceID: ID!) {
   taskStop(taskInstanceID: $taskInstanceID) {
     taskInstanceID
+  }
+}
+
+query TaskInstanceLogs($taskInstanceID: ID!, $last: Int, $after: Time) {
+  taskInstance(taskInstanceID: $taskInstanceID) {
+    workload {
+      logs(last: $last, after: $after) {
+        edges {
+          timestamp
+          text
+        }
+        pageInfo {
+          endCursor
+          hasNextPage
+        }
+      }
+    }
   }
 }
 

@@ -43,6 +43,10 @@ class CollectionFileReferenceTags(BaseModel):
     value: str
 
 
+class CollectionNotEmpty(BaseModel):
+    id: str
+
+
 class CollectionNotFound(BaseModel):
     id: str
 
@@ -90,12 +94,14 @@ class TaskInstanceDataProgress(BaseModel):
 class TaskInstanceDataWorkload(BaseModel):
     status: TaskWorkloadStatus
     exit_code: Optional[int] = Field(alias="exitCode")
+    stopped_reason: Optional[str] = Field(alias="stoppedReason")
 
 
 CollectionDocumentReference.model_rebuild()
 CollectionDocumentWithData.model_rebuild()
 CollectionFileNotFound.model_rebuild()
 CollectionFileReference.model_rebuild()
+CollectionNotEmpty.model_rebuild()
 CollectionNotFound.model_rebuild()
 CollectionOrganizationMismatch.model_rebuild()
 CollectionReference.model_rebuild()
