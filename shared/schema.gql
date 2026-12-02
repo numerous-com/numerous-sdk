@@ -1026,10 +1026,11 @@ type TaskInstance {
 type TaskInstanceWorkload {
   status: TaskWorkloadStatus!
   startedAt: Time!
-  logs(last: Int): WorkloadLogEntryConnection!
+  logs(last: Int, after: Time): WorkloadLogEntryConnection!
   cpuUsage: WorkloadResourceUsage
   memoryUsageMB: WorkloadResourceUsage
   exitCode: Int
+  stoppedReason: String
 }
 
 input TaskStartInput {
@@ -1549,6 +1550,10 @@ type CollectionNotFound {
   id: ID!
 }
 
+type CollectionNotEmpty {
+  id: ID!
+}
+
 type CollectionOrganizationMismatch {
   parentID: ID!
   parentOrganizationID: ID!
@@ -1560,6 +1565,10 @@ union CollectionCreateResult =
     Collection
   | CollectionNotFound
   | CollectionOrganizationMismatch
+union CollectionDeleteResult =
+    Collection
+  | CollectionNotFound
+  | CollectionNotEmpty
 
 extend type Query {
   collection(id: ID!): CollectionResult @canAccessCollection
@@ -1572,6 +1581,7 @@ extend type Mutation {
     key: ID!
     parentID: ID
   ): CollectionCreateResult! @canAccessCollection
+  collectionDelete(id: ID!): CollectionDeleteResult! @canAccessCollection
   collectionTagAdd(collectionID: ID!, tag: TagInput!): CollectionResult!
     @canAccessCollection
   collectionTagDelete(collectionID: ID!, key: String!): CollectionResult!
