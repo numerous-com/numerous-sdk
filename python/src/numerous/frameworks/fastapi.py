@@ -19,6 +19,10 @@ class FastAPICookieGetter:
 
         return {str(key): str(val) for key, val in self.request.cookies.items()}
 
+    def headers(self) -> dict[str, str]:
+        """Get the HTTP headers associated with the current request."""
+        return {str(key): str(val) for key, val in self.request.headers.items()}
+
 
 def get_session(request: Request) -> Session:
     """
@@ -28,7 +32,8 @@ def get_session(request: Request) -> Session:
         The session for the current user.
 
     """
-    return Session(cg=FastAPICookieGetter(request))
+    getter = FastAPICookieGetter(request)
+    return Session(cg=getter, hg=getter)
 
 
 def get_caller(request: Request) -> CallerIdentity:

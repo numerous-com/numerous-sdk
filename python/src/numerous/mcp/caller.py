@@ -30,6 +30,7 @@ HEADER_ORGANIZATION_SLUG = "x-numerous-organization-slug"
 HEADER_ORGANIZATION_NAME = "x-numerous-organization-name"
 HEADER_API_KEY_ID = "x-numerous-api-key-id"
 HEADER_API_KEY_NAME = "x-numerous-api-key-name"
+HEADER_UI_SESSION_ID = "x-numerous-ui-session-id"
 
 USER_INFO_COOKIE_NAME = "numerous_user_info"
 
@@ -45,6 +46,7 @@ class CallerIdentity:
     organization_name: str | None = None
     api_key_id: str | None = None
     api_key_name: str | None = None
+    ui_session_id: str | None = None
 
     @property
     def is_user(self) -> bool:
@@ -110,6 +112,7 @@ def caller_from_headers(
     org_id = _non_empty(lowered.get(HEADER_ORGANIZATION_ID))
     org_slug = _non_empty(lowered.get(HEADER_ORGANIZATION_SLUG))
     org_name = _decode_header(lowered.get(HEADER_ORGANIZATION_NAME))
+    ui_session_id = _non_empty(lowered.get(HEADER_UI_SESSION_ID))
 
     if auth_type == "api_key":
         return CallerIdentity(
@@ -120,6 +123,7 @@ def caller_from_headers(
             organization_name=org_name,
             api_key_id=_non_empty(lowered.get(HEADER_API_KEY_ID)),
             api_key_name=_decode_header(lowered.get(HEADER_API_KEY_NAME)),
+            ui_session_id=None,
         )
 
     user_id = _non_empty(lowered.get(HEADER_USER_ID))
@@ -138,6 +142,7 @@ def caller_from_headers(
             organization_id=org_id,
             organization_slug=org_slug,
             organization_name=org_name,
+            ui_session_id=ui_session_id,
         )
 
     if cookies and (raw_cookie := cookies.get(USER_INFO_COOKIE_NAME)):
@@ -149,6 +154,7 @@ def caller_from_headers(
                 organization_id=org_id,
                 organization_slug=org_slug,
                 organization_name=org_name,
+                ui_session_id=ui_session_id,
             )
 
     if allow_local_fallback and is_local_mode():
@@ -158,6 +164,7 @@ def caller_from_headers(
             organization_id=org_id or _non_empty(os.getenv("NUMEROUS_ORGANIZATION_ID")),
             organization_slug=org_slug,
             organization_name=org_name,
+            ui_session_id=ui_session_id,
         )
 
     msg = "Verified Numerous caller identity headers are missing"
