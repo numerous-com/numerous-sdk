@@ -320,7 +320,8 @@ func TestDeploy(t *testing.T) {
 		apps.AssertExpectations(t)
 	})
 
-	t.Run("given manifest with mcp enabled it prints platform-reported mcpURL after deploy", func(t *testing.T) {
+	runMCPDeploy := func(t *testing.T, apps *mockAppService) string {
+		t.Helper()
 		appDir := t.TempDir()
 		test.CopyDir(t, "../../testdata/streamlit_app", appDir)
 		manifestPath := filepath.Join(appDir, "numerous.toml")
@@ -331,6 +332,16 @@ func TestDeploy(t *testing.T) {
 			assert.NoError(t, f.Close())
 		}
 
+		stdoutR, err := test.RunEWithPatchedStdout(t, func() error {
+			return deploy(context.TODO(), apps, deployInput{appDir: appDir, orgSlug: slug, appSlug: appSlug})
+		})
+		assert.NoError(t, err)
+		out, _ := io.ReadAll(stdoutR)
+
+		return cleanNonASCIIAndANSI(string(out))
+	}
+
+	t.Run("given manifest with mcp enabled it prints platform-reported mcpURL after deploy", func(t *testing.T) {
 		apps := &mockAppService{}
 		apps.On("ReadApp", mock.Anything, app.ReadAppInput{OrganizationSlug: slug, AppSlug: appSlug}).Once().Return(app.ReadAppOutput{}, app.ErrAppNotFound)
 		apps.On("Create", mock.Anything, mock.Anything).Once().Return(app.CreateAppOutput{AppID: appID}, nil)
@@ -340,40 +351,14 @@ func TestDeploy(t *testing.T) {
 			nil,
 		)
 
-		input := deployInput{appDir: appDir, orgSlug: slug, appSlug: appSlug}
-		stdoutR, err := test.RunEWithPatchedStdout(t, func() error {
-			return deploy(context.TODO(), apps, input)
-		})
-
-		assert.NoError(t, err)
-		out, _ := io.ReadAll(stdoutR)
-		actual := cleanNonASCIIAndANSI(string(out))
+		actual := runMCPDeploy(t, apps)
 		assert.Contains(t, actual, "<non-ascii> Access your app at: https://www.numerous.com/app/organization/organization-slug/private/app-slug\n")
 		assert.Contains(t, actual, "<non-ascii> Access your app's MCP server at: https://app-slug.mcp.numerous.com/mcp\n")
 		apps.AssertExpectations(t)
 	})
 
 	t.Run("given manifest with mcp enabled and empty platform mcpURL it omits mcp url line", func(t *testing.T) {
-		appDir := t.TempDir()
-		test.CopyDir(t, "../../testdata/streamlit_app", appDir)
-		manifestPath := filepath.Join(appDir, "numerous.toml")
-		f, err := os.OpenFile(manifestPath, os.O_APPEND|os.O_WRONLY, os.ModePerm)
-		if assert.NoError(t, err) {
-			_, err = f.WriteString("\n[mcp]\nenabled = true\n")
-			assert.NoError(t, err)
-			assert.NoError(t, f.Close())
-		}
-
-		apps := mockAppExists()
-
-		input := deployInput{appDir: appDir, orgSlug: slug, appSlug: appSlug}
-		stdoutR, err := test.RunEWithPatchedStdout(t, func() error {
-			return deploy(context.TODO(), apps, input)
-		})
-
-		assert.NoError(t, err)
-		out, _ := io.ReadAll(stdoutR)
-		actual := cleanNonASCIIAndANSI(string(out))
+		actual := runMCPDeploy(t, mockAppExists())
 		assert.Contains(t, actual, "<non-ascii> Access your app at: https://www.numerous.com/app/organization/organization-slug/private/app-slug\n")
 		assert.NotContains(t, actual, "Access your app's MCP server at:")
 	})
