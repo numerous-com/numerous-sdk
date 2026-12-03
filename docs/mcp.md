@@ -18,7 +18,7 @@ enabled = true
 path = "/mcp" # optional, defaults to "/mcp"
 ```
 
-When deployed with `numerous deploy`, the CLI prints both your app URL and your app's MCP URL (`https://<app-slug>.api.numerous.com/mcp`).
+When deployed with `numerous deploy`, the CLI prints both your app URL and the MCP server URL reported by the platform for your deployment.
 
 ## 2. Read Verified User & Organization Identity in MCP Tools
 

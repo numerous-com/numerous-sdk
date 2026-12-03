@@ -123,3 +123,44 @@ def test_caller_from_fastmcp_context(monkeypatch: pytest.MonkeyPatch) -> None:
     assert caller.is_user is True
     assert caller.user is not None
     assert caller.user.id == "fastmcp-user"
+
+
+def test_caller_from_headers_decodes_percent_encoded_free_text(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("NUMEROUS_API_URL", "https://api.numerous.com/query")
+
+    user_caller = caller_from_headers(
+        {
+            "X-Numerous-Auth-Type": "user",
+            "X-Numerous-User-Id": "u%201",
+            "X-Numerous-User-Name": "J%C3%B8rgen M%C3%BCller",
+            "X-Numerous-User-Email": "s%C3%B8ren@example.com",
+            "X-Numerous-Organization-Id": "org%2F1",
+            "X-Numerous-Organization-Slug": "aeble%2Daps",
+            "X-Numerous-Organization-Name": "%C3%86ble ApS 100%25",
+        }
+    )
+
+    assert user_caller.user is not None
+    assert user_caller.user.id == "u%201"
+    assert user_caller.user.name == "Jørgen Müller"
+    assert user_caller.user.email == "søren@example.com"
+    assert user_caller.organization_id == "org%2F1"
+    assert user_caller.organization_slug == "aeble%2Daps"
+    assert user_caller.organization_name == "Æble ApS 100%"
+
+    key_caller = caller_from_headers(
+        {
+            "X-Numerous-Auth-Type": "api_key",
+            "X-Numerous-Organization-Id": "org-1",
+            "X-Numerous-Organization-Name": "%C3%86ble ApS 100%25",
+            "X-Numerous-API-Key-Id": "key%201",
+            "X-Numerous-API-Key-Name": "CI Key 100%25 %C3%85rhus",
+        }
+    )
+
+    assert key_caller.is_api_key is True
+    assert key_caller.organization_name == "Æble ApS 100%"
+    assert key_caller.api_key_id == "key%201"
+    assert key_caller.api_key_name == "CI Key 100% Århus"

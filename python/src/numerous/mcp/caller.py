@@ -7,6 +7,7 @@ import json
 import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
+from urllib.parse import unquote
 
 from numerous._utils.local import is_local_mode, local_user
 from numerous.organization import Organization, organization_from_env
@@ -85,6 +86,13 @@ def _non_empty(value: str | None) -> str | None:
     return stripped or None
 
 
+def _decode_header(value: str | None) -> str | None:
+    raw = _non_empty(value)
+    if raw is None:
+        return None
+    return _non_empty(unquote(raw))
+
+
 def caller_from_headers(
     headers: Mapping[str, str],
     cookies: Mapping[str, str] | None = None,
@@ -101,7 +109,7 @@ def caller_from_headers(
     auth_type = _non_empty(lowered.get(HEADER_AUTH_TYPE))
     org_id = _non_empty(lowered.get(HEADER_ORGANIZATION_ID))
     org_slug = _non_empty(lowered.get(HEADER_ORGANIZATION_SLUG))
-    org_name = _non_empty(lowered.get(HEADER_ORGANIZATION_NAME))
+    org_name = _decode_header(lowered.get(HEADER_ORGANIZATION_NAME))
 
     if auth_type == "api_key":
         return CallerIdentity(
@@ -111,7 +119,7 @@ def caller_from_headers(
             organization_slug=org_slug,
             organization_name=org_name,
             api_key_id=_non_empty(lowered.get(HEADER_API_KEY_ID)),
-            api_key_name=_non_empty(lowered.get(HEADER_API_KEY_NAME)),
+            api_key_name=_decode_header(lowered.get(HEADER_API_KEY_NAME)),
         )
 
     user_id = _non_empty(lowered.get(HEADER_USER_ID))
@@ -121,8 +129,8 @@ def caller_from_headers(
             raise ValueError(msg)
         user = User(
             id=user_id,
-            name=_non_empty(lowered.get(HEADER_USER_NAME)) or "",
-            email=_non_empty(lowered.get(HEADER_USER_EMAIL)),
+            name=_decode_header(lowered.get(HEADER_USER_NAME)) or "",
+            email=_decode_header(lowered.get(HEADER_USER_EMAIL)),
         )
         return CallerIdentity(
             auth_type="user",

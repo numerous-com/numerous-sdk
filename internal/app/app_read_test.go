@@ -45,6 +45,44 @@ func TestAppRead(t *testing.T) {
 		assert.Equal(t, expected, output)
 	})
 
+	t.Run("given app response with defaultDeployment mcpURL it returns mcpURL", func(t *testing.T) {
+		doer := test.MockDoer{}
+		c := test.CreateTestGQLClient(t, &doer)
+		s := New(c, nil, nil)
+
+		respBody := `
+			{
+				"data": {
+					"app": {
+						"id": "some-app-id",
+						"displayName": "App Name",
+						"description": "App description",
+						"defaultDeployment": {
+							"mcpURL": "https://app-slug.mcp.numerous.com/mcp"
+						}
+					}
+				}
+			}
+		`
+		resp := test.JSONResponse(respBody)
+		doer.On("Do", mock.Anything).Return(resp, nil)
+
+		input := ReadAppInput{
+			OrganizationSlug: "organization-slug",
+			AppSlug:          "app-slug",
+		}
+		output, err := s.ReadApp(context.TODO(), input)
+
+		expected := ReadAppOutput{
+			AppID:          "some-app-id",
+			AppDisplayName: "App Name",
+			AppDescription: "App description",
+			MCPURL:         "https://app-slug.mcp.numerous.com/mcp",
+		}
+		assert.NoError(t, err)
+		assert.Equal(t, expected, output)
+	})
+
 	t.Run("given app not found error then it returns not found error", func(t *testing.T) {
 		doer := test.MockDoer{}
 		c := test.CreateTestGQLClient(t, &doer)
