@@ -7,6 +7,7 @@ import pytest
 
 from numerous._utils.local import local_user
 from numerous.mcp import (
+    UISessionStore,
     caller_from_fastmcp_context,
     caller_from_headers,
 )
@@ -25,6 +26,7 @@ def test_caller_from_headers_user_token(monkeypatch: pytest.MonkeyPatch) -> None
             "X-Numerous-Organization-Id": "org-api-1",
             "X-Numerous-Organization-Slug": "acme",
             "X-Numerous-Organization-Name": "Acme Corp",
+            "X-Numerous-UI-Session-Id": "ui-sess-42",
         }
     )
 
@@ -38,13 +40,14 @@ def test_caller_from_headers_user_token(monkeypatch: pytest.MonkeyPatch) -> None
     assert caller.organization_id == "org-api-1"
     assert caller.organization_slug == "acme"
     assert caller.organization_name == "Acme Corp"
+    assert caller.ui_session_id == "ui-sess-42"
 
     org_client = mock.Mock(spec=OrgClient)
     org = caller.organization(_client=org_client)
     assert org.id == "org-api-1"
 
 
-def test_caller_from_headers_api_key_never_populates_user(
+def test_caller_from_headers_api_key_never_populates_user_or_ui_session(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("NUMEROUS_API_URL", "https://api.numerous.com/query")
@@ -53,6 +56,7 @@ def test_caller_from_headers_api_key_never_populates_user(
         {
             "X-Numerous-Auth-Type": "api_key",
             "X-Numerous-User-Id": "should-be-ignored",
+            "X-Numerous-UI-Session-Id": "should-be-ignored",
             "X-Numerous-Organization-Id": "org-api-1",
             "X-Numerous-Organization-Slug": "acme",
             "X-Numerous-API-Key-Id": "key-uuid-1",
@@ -63,6 +67,7 @@ def test_caller_from_headers_api_key_never_populates_user(
     assert caller.is_api_key is True
     assert caller.is_user is False
     assert caller.user is None
+    assert caller.ui_session_id is None
     assert caller.organization_id == "org-api-1"
     assert caller.api_key_id == "key-uuid-1"
     assert caller.api_key_name == "CI Key"
@@ -112,6 +117,7 @@ def test_caller_from_fastmcp_context(monkeypatch: pytest.MonkeyPatch) -> None:
                     "x-numerous-user-id": "fastmcp-user",
                     "x-numerous-user-name": "FastMCP User",
                     "x-numerous-organization-id": "org-1",
+                    "x-numerous-ui-session-id": "sess-99",
                 },
                 cookies={},
             )
@@ -123,6 +129,7 @@ def test_caller_from_fastmcp_context(monkeypatch: pytest.MonkeyPatch) -> None:
     assert caller.is_user is True
     assert caller.user is not None
     assert caller.user.id == "fastmcp-user"
+    assert caller.ui_session_id == "sess-99"
 
 
 def test_caller_from_headers_decodes_percent_encoded_free_text(
@@ -164,3 +171,20 @@ def test_caller_from_headers_decodes_percent_encoded_free_text(
     assert key_caller.organization_name == "Æble ApS 100%"
     assert key_caller.api_key_id == "key%201"
     assert key_caller.api_key_name == "CI Key 100% Århus"
+
+
+def test_ui_session_store_crud() -> None:
+    store = UISessionStore()
+
+    assert store.get(None) is None
+    assert store.get("missing") is None
+
+    store.set("sess-1", {"quarter": "2026-Q3"})
+    assert store.get("sess-1") == {"quarter": "2026-Q3"}
+
+    updated = store.update("sess-1", region="EMEA")
+    assert updated == {"quarter": "2026-Q3", "region": "EMEA"}
+    assert store.get("sess-1") == {"quarter": "2026-Q3", "region": "EMEA"}
+
+    store.delete("sess-1")
+    assert store.get("sess-1") is None
