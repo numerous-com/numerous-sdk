@@ -1,6 +1,24 @@
 # CHANGELOG
 
 
+## v0.52.0 (2026-12-04)
+
+### Feature
+
+* feat(sdk, cli): add [mcp] manifest support and Python MCP caller identity helpers (#93) ([`1e1e011`](https://github.com/numerous-com/numerous-sdk/commit/1e1e0118082e4ca51afa5870bcc4274ae22bc92a))
+
+
+* feat(sdk): batch collection reads, file range API, task logs/input fixes, and FileSystemClient hardening (#87) ([`14e757e`](https://github.com/numerous-com/numerous-sdk/commit/14e757e616b893454d3c7c8c3d39d1138090a100))
+
+
+
+### Fix
+
+* fix(python-sdk): retry file transfers with longer timeouts (#88) ([`ff6b97d`](https://github.com/numerous-com/numerous-sdk/commit/ff6b97dea482f238b14502dadee35a663c49334d))
+
+
+
+
 ## v0.51.3 (2026-12-01)
 
 ### Fix
