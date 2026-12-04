@@ -97,6 +97,13 @@ func deploy(ctx context.Context, apps appService, input deployInput) error {
 	}
 
 	output.PrintlnOK("Access your app at: " + links.GetAppURL(orgSlug, appSlug))
+	if manifest.MCP != nil && manifest.MCP.Enabled {
+		if appReadOutput, err := apps.ReadApp(ctx, app.ReadAppInput{OrganizationSlug: orgSlug, AppSlug: appSlug}); err != nil {
+			slog.Warn("Error reading deployed app MCP URL", slog.String("error", err.Error()))
+		} else if appReadOutput.MCPURL != "" {
+			output.PrintlnOK("Access your app's MCP server at: " + appReadOutput.MCPURL)
+		}
+	}
 
 	if input.follow {
 		output.Notify("Following logs of %s/%s:", "", orgSlug, appSlug)

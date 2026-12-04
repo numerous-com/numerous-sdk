@@ -3,6 +3,7 @@
 from fastapi import Request
 
 from numerous._utils.local import is_local_mode, local_user
+from numerous.mcp import CallerIdentity, caller_from_headers
 from numerous.session import Session, session
 
 
@@ -28,3 +29,8 @@ def get_session(request: Request) -> Session:
 
     """
     return Session(cg=FastAPICookieGetter(request))
+
+
+def get_caller(request: Request) -> CallerIdentity:
+    """Get the verified Numerous caller identity for a FastAPI API or MCP request."""
+    return caller_from_headers(request.headers, request.cookies)
