@@ -98,7 +98,13 @@ function PlatformTaskStore(
 end
 
 store_register_task!(::PlatformTaskStore, task_def::TaskDefinition)::TaskDefinition =
-    task_def
+    TaskDefinition(
+        task_def.name,
+        task_def.name,
+        task_def.func;
+        app_id = task_def.app_id,
+        command = task_def.command,
+    )
 
 store_register_instance!(::PlatformTaskStore, state::TaskInstanceState)::TaskInstanceState =
     state

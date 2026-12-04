@@ -2,7 +2,6 @@ package list
 
 import (
 	"context"
-	"strings"
 
 	"numerous.com/cli/internal/app"
 	"numerous.com/cli/internal/appident"
@@ -50,15 +49,7 @@ func list(ctx context.Context, service tasksService, params TaskListInput) error
 	return nil
 }
 
-func formatTaskCommand(command []string) string {
-	if len(command) == 0 {
-		return "(image default)"
-	}
-
-	return strings.Join(command, " ")
-}
-
 func printTask(task app.Task) {
 	println("ID:      " + task.ID)
-	println("Command: " + formatTaskCommand(task.Command))
+	println("Command: " + app.FormatTaskCommand(task.Command))
 }

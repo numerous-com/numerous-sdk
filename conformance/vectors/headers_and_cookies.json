@@ -23,8 +23,7 @@
         "X-Numerous-User-Email": "ada@example.com",
         "X-Numerous-Organization-Id": "org-1",
         "X-Numerous-Organization-Slug": "acme",
-        "X-Numerous-Organization-Name": "Acme Inc",
-        "X-Numerous-UI-Session-Id": "tab-7"
+        "X-Numerous-Organization-Name": "Acme Inc"
       },
       "cookies": {},
       "local_mode": false,
@@ -38,19 +37,44 @@
         "organization_slug": "acme",
         "organization_name": "Acme Inc",
         "api_key_id": null,
-        "api_key_name": null,
-        "ui_session_id": "tab-7"
+        "api_key_name": null
       }
     },
     {
-      "name": "api key strips ui_session_id",
+      "name": "percent-encoded non-ASCII and literal percent in user headers",
+      "headers": {
+        "X-Numerous-Auth-Type": "user",
+        "X-Numerous-User-Id": "u-de",
+        "X-Numerous-User-Name": "J%C3%BCrgen M%25ller",
+        "X-Numerous-User-Email": "j%C3%BCrgen@example.com",
+        "X-Numerous-Organization-Id": "org-de",
+        "X-Numerous-Organization-Slug": "mueller",
+        "X-Numerous-Organization-Name": "M%C3%BCller %26 Co"
+      },
+      "cookies": {},
+      "local_mode": false,
+      "expect_error": false,
+      "expected": {
+        "auth_type": "user",
+        "user_id": "u-de",
+        "user_name": "Jürgen M%ller",
+        "user_email": "jürgen@example.com",
+        "organization_id": "org-de",
+        "organization_slug": "mueller",
+        "organization_name": "Müller & Co",
+        "api_key_id": null,
+        "api_key_name": null
+      }
+    },
+    {
+      "name": "api key headers with percent-encoded key and org names",
       "headers": {
         "X-Numerous-Auth-Type": "api_key",
         "X-Numerous-Organization-Id": "org-2",
         "X-Numerous-Organization-Slug": "corp",
+        "X-Numerous-Organization-Name": "M%C3%BCller %26 Co",
         "X-Numerous-API-Key-Id": "key-9",
-        "X-Numerous-API-Key-Name": "CI Key",
-        "X-Numerous-UI-Session-Id": "must-be-ignored"
+        "X-Numerous-API-Key-Name": "CI%20Key%20100%25"
       },
       "cookies": {},
       "local_mode": false,
@@ -62,17 +86,15 @@
         "user_email": null,
         "organization_id": "org-2",
         "organization_slug": "corp",
-        "organization_name": null,
+        "organization_name": "Müller & Co",
         "api_key_id": "key-9",
-        "api_key_name": "CI Key",
-        "ui_session_id": null
+        "api_key_name": "CI Key 100%"
       }
     },
     {
       "name": "cookie fallback when headers absent",
       "headers": {
-        "X-Numerous-Organization-Id": "org-3",
-        "X-Numerous-UI-Session-Id": "tab-cookie"
+        "X-Numerous-Organization-Id": "org-3"
       },
       "cookies": {
         "numerous_user_info": "eyJ1c2VyX2lkIjoidS1jb29raWUiLCJ1c2VyX2Z1bGxfbmFtZSI6IkNvb2tpZSBVc2VyIiwidXNlcl9lbWFpbCI6ImNAZXhhbXBsZS5jb20ifQ=="
@@ -88,8 +110,7 @@
         "organization_slug": null,
         "organization_name": null,
         "api_key_id": null,
-        "api_key_name": null,
-        "ui_session_id": "tab-cookie"
+        "api_key_name": null
       }
     },
     {
@@ -107,8 +128,7 @@
         "organization_slug": null,
         "organization_name": null,
         "api_key_id": null,
-        "api_key_name": null,
-        "ui_session_id": null
+        "api_key_name": null
       }
     },
     {

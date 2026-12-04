@@ -1,4 +1,6 @@
+using Test
 using JSON3
+using Numerous
 
 const _CONFORMANCE_DIR = normpath(joinpath(@__DIR__, "..", "..", "conformance"))
 
@@ -28,7 +30,7 @@ end
         @test HEADER_ORGANIZATION_NAME == hdrs["organization_name"]
         @test HEADER_API_KEY_ID == hdrs["api_key_id"]
         @test HEADER_API_KEY_NAME == hdrs["api_key_name"]
-        @test HEADER_UI_SESSION_ID == hdrs["ui_session_id"]
+        @test HEADER_UI_SESSION_ID == contract["julia_only_headers"]["ui_session_id"]
 
         lu = contract["local_user"]
         @test LOCAL_USER.id == lu["id"]
@@ -139,7 +141,6 @@ end
                     @test caller.organization_name == exp["organization_name"]
                     @test caller.api_key_id == exp["api_key_id"]
                     @test caller.api_key_name == exp["api_key_name"]
-                    @test caller.ui_session_id == exp["ui_session_id"]
                 end
             end
         end

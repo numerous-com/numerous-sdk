@@ -18,6 +18,19 @@ from numerous.collections.bulk.helpers import _is_valid_collection_key
 from numerous.collections.bulk.ignore import _load_ignore_patterns, _should_ignore_path
 from numerous.collections.bulk.main import DEFAULT_DOCUMENT_SUFFIX, DEFAULT_IGNORE_FILE
 from numerous.collections.collection import collection
+from numerous.mcp import caller_from_headers
+from numerous.mcp.caller import (
+    HEADER_API_KEY_ID,
+    HEADER_API_KEY_NAME,
+    HEADER_AUTH_TYPE,
+    HEADER_ORGANIZATION_ID,
+    HEADER_ORGANIZATION_NAME,
+    HEADER_ORGANIZATION_SLUG,
+    HEADER_USER_EMAIL,
+    HEADER_USER_ID,
+    HEADER_USER_NAME,
+    USER_INFO_COOKIE_NAME,
+)
 from numerous.organization.organization import Organization
 from numerous.session.session import Session, encode_user_info
 from numerous.tasks.serialization import (
@@ -47,6 +60,17 @@ def test_conformance_contract_constants() -> None:
     assert contract["page_size"] == COLLECTED_OBJECTS_NUMBER
     assert contract["default_ignore_file"] == DEFAULT_IGNORE_FILE
     assert contract["default_document_suffix"] == DEFAULT_DOCUMENT_SUFFIX
+    assert contract["user_info_cookie_name"] == USER_INFO_COOKIE_NAME
+    headers = contract["headers"]
+    assert headers["auth_type"] == HEADER_AUTH_TYPE
+    assert headers["user_id"] == HEADER_USER_ID
+    assert headers["user_email"] == HEADER_USER_EMAIL
+    assert headers["user_name"] == HEADER_USER_NAME
+    assert headers["organization_id"] == HEADER_ORGANIZATION_ID
+    assert headers["organization_slug"] == HEADER_ORGANIZATION_SLUG
+    assert headers["organization_name"] == HEADER_ORGANIZATION_NAME
+    assert headers["api_key_id"] == HEADER_API_KEY_ID
+    assert headers["api_key_name"] == HEADER_API_KEY_NAME
     assert local_user.id == contract["local_user"]["id"]
     assert local_user.name == contract["local_user"]["name"]
     assert local_user.email == contract["local_user"]["email"]
@@ -130,6 +154,42 @@ def test_conformance_session_cookies() -> None:
         sess = Session(_StaticCookies(encoded))
         assert sess.user.id == case["user_id"]
         assert sess.user.name == case["user_full_name"]
+
+
+def test_conformance_mcp_caller(monkeypatch: pytest.MonkeyPatch) -> None:
+    vec = _load_json("vectors", "headers_and_cookies.json")
+    for case in vec["caller_cases"]:
+        monkeypatch.delenv("NUMEROUS_ORGANIZATION_ID", raising=False)
+        if case["local_mode"]:
+            monkeypatch.delenv("NUMEROUS_API_URL", raising=False)
+        else:
+            monkeypatch.setenv("NUMEROUS_API_URL", "https://api.numerous.com/query")
+
+        if case["expect_error"]:
+            with pytest.raises(ValueError, match="."):
+                caller_from_headers(case["headers"], cookies=case["cookies"])
+        else:
+            caller = caller_from_headers(case["headers"], cookies=case["cookies"])
+            expected = case["expected"]
+            assert caller.auth_type == expected["auth_type"], case["name"]
+            assert (caller.user.id if caller.user else None) == expected[
+                "user_id"
+            ], case["name"]
+            assert (caller.user.name if caller.user else None) == expected[
+                "user_name"
+            ], case["name"]
+            assert (caller.user.email if caller.user else None) == expected[
+                "user_email"
+            ], case["name"]
+            assert caller.organization_id == expected["organization_id"], case["name"]
+            assert caller.organization_slug == expected["organization_slug"], case[
+                "name"
+            ]
+            assert caller.organization_name == expected["organization_name"], case[
+                "name"
+            ]
+            assert caller.api_key_id == expected["api_key_id"], case["name"]
+            assert caller.api_key_name == expected["api_key_name"], case["name"]
 
 
 def test_conformance_live_mock_server() -> None:

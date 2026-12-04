@@ -78,6 +78,12 @@ function _decode_user_info_cookie(raw_cookie::AbstractString)::Union{Nothing,Use
     )
 end
 
+function _decode_header(value)::Union{Nothing,String}
+    raw = _non_empty(value)
+    raw === nothing && return nothing
+    return _non_empty(percent_decode(raw))
+end
+
 """
     caller_from_headers(headers; cookies=nothing, allow_local_fallback=true) -> CallerIdentity
 
@@ -92,7 +98,7 @@ function caller_from_headers(
     auth_type = _non_empty(get(lowered, HEADER_AUTH_TYPE, nothing))
     org_id = _non_empty(get(lowered, HEADER_ORGANIZATION_ID, nothing))
     org_slug = _non_empty(get(lowered, HEADER_ORGANIZATION_SLUG, nothing))
-    org_name = _non_empty(get(lowered, HEADER_ORGANIZATION_NAME, nothing))
+    org_name = _decode_header(get(lowered, HEADER_ORGANIZATION_NAME, nothing))
     ui_session_id = _non_empty(get(lowered, HEADER_UI_SESSION_ID, nothing))
 
     if auth_type == "api_key"
@@ -103,7 +109,7 @@ function caller_from_headers(
             organization_slug = org_slug,
             organization_name = org_name,
             api_key_id = _non_empty(get(lowered, HEADER_API_KEY_ID, nothing)),
-            api_key_name = _non_empty(get(lowered, HEADER_API_KEY_NAME, nothing)),
+            api_key_name = _decode_header(get(lowered, HEADER_API_KEY_NAME, nothing)),
             ui_session_id = nothing,
         )
     end
@@ -119,8 +125,8 @@ function caller_from_headers(
         end
         user = User(
             user_id,
-            something(_non_empty(get(lowered, HEADER_USER_NAME, nothing)), "");
-            email = _non_empty(get(lowered, HEADER_USER_EMAIL, nothing)),
+            something(_decode_header(get(lowered, HEADER_USER_NAME, nothing)), "");
+            email = _decode_header(get(lowered, HEADER_USER_EMAIL, nothing)),
         )
         return CallerIdentity(
             "user";

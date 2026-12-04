@@ -18,10 +18,12 @@ language SDKs (Python, Julia, and upcoming Node/TypeScript, Go, and Rust).
    - `headers_and_cookies.json` — Proxy-verified `X-Numerous-*` headers, cookie
      decoding, `user` vs `api_key` caller identity, and local fallback rules.
    - `agent_bridge.json` — XSS-safe JSON escaping and `<script>` generation for
-     `window.__numerousAgentContext` / `window.__numerousAgent`.
+     `window.__numerousAgentContext` / `window.__numerousAgent` (currently scoped
+     to Julia in `contract.json` until Python implements the Agent UI bridge).
 3. **`mock-server/`** — Lightweight Go HTTP server reusing `gqlparser/v2` to:
    - Mechanically validate **every SDK's GraphQL operations** against
-     `shared/schema.gql` (`go test ./conformance/...`).
+     `shared/schema.gql` (`go test ./conformance/...`) and enforce cross-SDK
+     operation parity (`go test -tags conformance ./conformance/...`).
    - Serve a live local GraphQL + presigned S3 HTTP endpoint (with cursor
      pagination, union errors, `Range` reads, and transient `429/503/403` fault
      injection) that every SDK's wire conformance tests execute against in CI.

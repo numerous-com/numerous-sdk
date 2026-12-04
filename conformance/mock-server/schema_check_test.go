@@ -46,12 +46,9 @@ func extractJuliaQueries(t *testing.T, source string) map[string]string {
 	return result
 }
 
-func TestAllSDKQueriesValidateAgainstSharedSchema(t *testing.T) {
-	root := repoRoot(t)
-	schema, err := loadSchemaFile(filepath.Join(root, "shared", "schema.gql"))
-	require.NoError(t, err)
+func loadPythonOperations(t *testing.T, root string) (*ast.QueryDocument, map[string]bool) {
+	t.Helper()
 
-	// 1. Validate python/queries.gql against shared/schema.gql
 	pyRaw, err := os.ReadFile(filepath.Join(root, "python", "queries.gql"))
 	require.NoError(t, err)
 
@@ -60,9 +57,6 @@ func TestAllSDKQueriesValidateAgainstSharedSchema(t *testing.T) {
 		require.NoError(t, parseErr, "python/queries.gql parse error")
 	}
 
-	pyErrs := validator.Validate(schema, pyDoc)
-	require.Empty(t, pyErrs, "python/queries.gql failed schema validation: %v", pyErrs)
-
 	pyOps := make(map[string]bool, len(pyDoc.Operations))
 	for _, op := range pyDoc.Operations {
 		require.NotEmpty(t, op.Name, "every Python GraphQL operation must be named")
@@ -70,13 +64,19 @@ func TestAllSDKQueriesValidateAgainstSharedSchema(t *testing.T) {
 		pyOps[op.Name] = true
 	}
 
-	// 2. Validate julia/src/queries.jl against shared/schema.gql
+	return pyDoc, pyOps
+}
+
+func loadJuliaOperations(t *testing.T, root string) (map[string]*ast.QueryDocument, map[string]bool) {
+	t.Helper()
+
 	jlRaw, err := os.ReadFile(filepath.Join(root, "julia", "src", "queries.jl"))
 	require.NoError(t, err)
 
 	jlQueries := extractJuliaQueries(t, string(jlRaw))
 
-	jlOps := make(map[string]bool)
+	docs := make(map[string]*ast.QueryDocument, len(jlQueries))
+	jlOps := make(map[string]bool, len(jlQueries))
 	for constName, queryStr := range jlQueries {
 		doc, jlParseErr := parser.ParseQuery(&ast.Source{Name: constName, Input: queryStr})
 		if jlParseErr != nil {
@@ -86,15 +86,29 @@ func TestAllSDKQueriesValidateAgainstSharedSchema(t *testing.T) {
 
 		opName := doc.Operations[0].Name
 		require.NotEmpty(t, opName, "julia constant %s must have an explicit operation name", constName)
+		docs[constName] = doc
 		jlOps[opName] = true
-
-		errs := validator.Validate(schema, doc)
-		require.Empty(t, errs, "julia query %s (%s) failed schema validation: %v", constName, opName, errs)
 	}
 
-	// 3. Mechanical parity check: every operation in python/queries.gql MUST exist in Julia SDK.
-	for opName := range pyOps {
-		assert.True(t, jlOps[opName], "Julia SDK is missing canonical GraphQL operation %q from python/queries.gql", opName)
+	return docs, jlOps
+}
+
+func TestAllSDKQueriesValidateAgainstSharedSchema(t *testing.T) {
+	root := repoRoot(t)
+	schema, err := loadSchemaFile(filepath.Join(root, "shared", "schema.gql"))
+	require.NoError(t, err)
+
+	// 1. Validate python/queries.gql against shared/schema.gql
+	pyDoc, _ := loadPythonOperations(t, root)
+	pyErrs := validator.Validate(schema, pyDoc)
+	require.Empty(t, pyErrs, "python/queries.gql failed schema validation: %v", pyErrs)
+
+	// 2. Validate julia/src/queries.jl against shared/schema.gql
+	jlDocs, _ := loadJuliaOperations(t, root)
+	for constName, doc := range jlDocs {
+		opName := doc.Operations[0].Name
+		errs := validator.Validate(schema, doc)
+		require.Empty(t, errs, "julia query %s (%s) failed schema validation: %v", constName, opName, errs)
 	}
 }
 

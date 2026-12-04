@@ -27,8 +27,13 @@
     "organization_slug": "x-numerous-organization-slug",
     "organization_name": "x-numerous-organization-name",
     "api_key_id": "x-numerous-api-key-id",
-    "api_key_name": "x-numerous-api-key-name",
+    "api_key_name": "x-numerous-api-key-name"
+  },
+  "julia_only_headers": {
     "ui_session_id": "x-numerous-ui-session-id"
+  },
+  "vector_scopes": {
+    "agent_bridge.json": ["julia"]
   },
   "local_user": {
     "id": "local_user",

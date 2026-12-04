@@ -37,10 +37,10 @@ Use the CLI to deploy and manage apps on the Numerous platform:
 
 Both the **Python SDK** and **Julia SDK (`Numerous.jl`)** provide parity across core platform features:
 
-- Store and organize data (JSON documents, files, tags, and bulk sync) with [Collections](collections.md).
-- Run heavy computations in background containers (including Julia simulations triggered from a Python web app!) with [Tasks](tasks.md).
-- Access proxy-verified user [Sessions](sessions.md), MCP caller identity, and the Agent UI bridge.
-- See the [Julia SDK guide](julia.md) and the [Python App + Julia Simulation Task tutorial](tutorials/python_app_julia_task.md).
+- Store and organize data (JSON documents, files, tags, and bulk sync) with [Collections](https://github.com/numerous-com/numerous-sdk/blob/main/docs/collections.md).
+- Run heavy computations in background containers (including Julia simulations triggered from a Python web app!) with [Tasks](https://github.com/numerous-com/numerous-sdk/blob/main/docs/tasks.md).
+- Access proxy-verified user [Sessions](https://github.com/numerous-com/numerous-sdk/blob/main/docs/sessions.md) and MCP caller identity (plus Agent UI bridge helpers in Julia).
+- See the [Julia SDK guide](https://github.com/numerous-com/numerous-sdk/blob/main/docs/julia.md) and the [Python App + Julia Simulation Task tutorial](https://github.com/numerous-com/numerous-sdk/blob/main/docs/tutorials/python_app_julia_task.md).
 
 # SDK Development
 
@@ -127,7 +127,7 @@ interop checks) enforced in CI by `.github/workflows/conformance.yml`.
 Validate all SDK GraphQL queries against `shared/schema.gql` and check cross-SDK operation parity:
 
 ```bash
-go test -v ./conformance/...
+go test -tags conformance -v ./conformance/...
 ```
 
 Verify bidirectional local `FileSystemClient` interoperability between Python and Julia:

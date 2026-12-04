@@ -37,7 +37,7 @@ jobs:
           go-version-file: "go.mod"
           cache: false
       - name: Run GraphQL schema validation & cross-SDK operation parity checks
-        run: go test -v ./conformance/...
+        run: go test -tags conformance -v ./conformance/...
 
   conformance-python:
     name: Conformance (Python SDK)
@@ -108,7 +108,7 @@ jobs:
             sleep 0.2
           done
           NUMEROUS_CONFORMANCE_SERVER_URL=http://127.0.0.1:18080 \
-            julia --project=julia -e 'using Pkg; Pkg.test()'
+            julia --project=julia -e 'using Test, Numerous; include("julia/test/test_conformance.jl")'
 
   cross-sdk-fs-interop:
     name: Cross-SDK Local FileSystemClient Interop (Python <-> Julia)

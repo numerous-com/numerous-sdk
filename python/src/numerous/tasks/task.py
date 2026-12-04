@@ -301,7 +301,7 @@ def task(
         # Inside a platform task instance just return the original function
         if not _is_platform_task_instance():
             task_def = create_task_definition(f, name=name, app_id=app_id)
-            register_task(task_def)
+            task_def = register_task(task_def)
         else:
             task_def = None
 
@@ -330,9 +330,7 @@ def task(
 
         if task_def is not None:
             wrapper.task_def = task_def  # type: ignore[attr-defined]
-            wrapper.list_instances = lambda: list_task_instances(  # type: ignore[attr-defined]
-                task_def.name if isinstance(_store, PlatformTaskStore) else task_def.id
-            )
+            wrapper.list_instances = lambda: list_task_instances(task_def.id)  # type: ignore[attr-defined]
 
         return wrapper
 
