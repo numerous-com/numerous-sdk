@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from dataclasses import replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Optional, Protocol
 
@@ -136,11 +137,14 @@ class PlatformTaskStore:
 
     def register_task(self, task_def: TaskDefinition) -> TaskDefinition:
         """
-        No-op in platform mode.
+        Normalize the task definition ID to match the platform task name.
 
-        Tasks are defined during app deployment and managed by the backend.
+        Tasks are defined during app deployment and identified on the backend by
+        name, so replacing the local UUID with ``task_def.name`` keeps
+        ``task_def.id``, started ``TaskInstanceState.task_id``,
+        ``get_task_definition(task_def.id)``, and ``list_instances()`` consistent.
         """
-        return task_def
+        return replace(task_def, id=task_def.name)
 
     def get_task_definition(self, task_id: str) -> Optional[TaskDefinition]:
         """Get a task definition by ID from backend."""

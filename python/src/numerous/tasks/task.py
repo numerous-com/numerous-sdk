@@ -301,7 +301,7 @@ def task(
         # Inside a platform task instance just return the original function
         if not _is_platform_task_instance():
             task_def = create_task_definition(f, name=name, app_id=app_id)
-            register_task(task_def)
+            task_def = register_task(task_def)
         else:
             task_def = None
 

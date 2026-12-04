@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "default_api_url": "https://api.numerous.com/query",
+  "page_size": 100,
+  "default_collections_base_path": "collections",
+  "default_ignore_file": ".numerous-ignore",
+  "default_document_suffix": ".collection-doc.json",
+  "user_info_cookie_name": "numerous_user_info",
+  "env_vars": {
+    "api_url": "NUMEROUS_API_URL",
+    "organization_id": "NUMEROUS_ORGANIZATION_ID",
+    "api_access_token": "NUMEROUS_API_ACCESS_TOKEN",
+    "deployment_id": "NUMEROUS_DEPLOYMENT_ID",
+    "executor": "NUMEROUS_EXECUTOR",
+    "executor_platform_value": "NUMEROUS_PLATFORM_EXECUTOR",
+    "task_instance_id": "NUMEROUS_TASK_INSTANCE_ID",
+    "task_input_primary": "NUMEROUS_INPUT_DATA",
+    "task_input_legacy": "TASK_DATA_INPUT",
+    "collections_base_path": "NUMEROUS_COLLECTIONS_BASE_PATH"
+  },
+  "headers": {
+    "auth_type": "x-numerous-auth-type",
+    "user_id": "x-numerous-user-id",
+    "user_email": "x-numerous-user-email",
+    "user_name": "x-numerous-user-name",
+    "organization_id": "x-numerous-organization-id",
+    "organization_slug": "x-numerous-organization-slug",
+    "organization_name": "x-numerous-organization-name",
+    "api_key_id": "x-numerous-api-key-id",
+    "api_key_name": "x-numerous-api-key-name"
+  },
+  "julia_only_headers": {
+    "ui_session_id": "x-numerous-ui-session-id"
+  },
+  "vector_scopes": {
+    "agent_bridge.json": ["julia"]
+  },
+  "local_user": {
+    "id": "local_user",
+    "name": "Local User",
+    "email": null
+  }
+}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"strings"
 
 	"numerous.com/cli/internal/app"
 	"numerous.com/cli/internal/appident"
@@ -77,7 +76,7 @@ func startTask(ctx context.Context, service taskStartService, params TaskStartIn
 }
 
 func printTaskStarted(result app.TaskStartResult) {
-	commandStr := strings.Join(result.Command, " ")
+	commandStr := app.FormatTaskCommand(result.Command)
 
 	println("Task instance created.")
 	println()

@@ -1,0 +1,37 @@
+{
+  "base64_roundtrip": [
+    { "name": "empty", "data": {} },
+    { "name": "simulation params", "data": { "damping": 0.25, "steps": 200, "run_id": "run-1" } }
+  ],
+  "raw_utf8_json_inputs": [
+    {
+      "name": "platform injected raw json",
+      "raw": "{\"steps\": 50, \"label\": \"test\"}",
+      "expected": { "steps": 50, "label": "test" }
+    }
+  ],
+  "deserialize_fallbacks": [
+    { "name": "null input", "raw": null, "expected": {} },
+    { "name": "empty string", "raw": "", "expected": {} },
+    { "name": "invalid base64", "raw": "not!valid!base64!", "expected": { "_raw": "not!valid!base64!" } },
+    { "name": "base64 json array", "raw": "WzEsMl0=", "expected": { "_raw": "[1,2]" } },
+    { "name": "base64 plain text", "raw": "cGxhaW4gdGV4dA==", "expected": { "_raw": "plain text" } }
+  ],
+  "progress_valid": [
+    { "fraction": 0.0, "message": null, "expected_percent": 0.0 },
+    { "fraction": 0.25, "message": null, "expected_percent": 25.0 },
+    { "fraction": 0.75, "message": "Solving ODE", "expected_percent": 75.0 },
+    { "fraction": 1.0, "message": "Done", "expected_percent": 100.0 }
+  ],
+  "progress_invalid": [-0.01, -1.0, 1.01, 2.0],
+  "status_mapping": [
+    { "backend_status": "PENDING", "exit_code": null, "expected": "pending" },
+    { "backend_status": "RUNNING", "exit_code": null, "expected": "running" },
+    { "backend_status": "STOPPED", "exit_code": null, "expected": "cancelled" },
+    { "backend_status": "ERROR", "exit_code": null, "expected": "failed" },
+    { "backend_status": "UNKNOWN", "exit_code": null, "expected": "failed" },
+    { "backend_status": "STOPPED", "exit_code": 0, "expected": "completed" },
+    { "backend_status": "STOPPED", "exit_code": 1, "expected": "failed" },
+    { "backend_status": "RUNNING", "exit_code": 137, "expected": "failed" }
+  ]
+}

@@ -13,7 +13,8 @@ Collections acts as a schemaless database, where users can store, retrieve, and 
 This feature only supports apps that are deployed to Numerous.
 
 !!! tip
-Remember to add `numerous` as a dependency in your project; most likely to your `requirements.txt` file.
+    Remember to add `numerous` as a dependency in your project (most likely to your `requirements.txt` file).
+    Using Julia? See the [Julia SDK (`Numerous.jl`) Collections guide](julia.md#collections-documents-files-bulk-sync)—Python and Julia share the same remote and local collection storage.
 
 Import the [Numerous SDK](http://www.pypi.org/project/numerous) in your Python
 code.

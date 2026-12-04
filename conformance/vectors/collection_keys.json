@@ -1,0 +1,25 @@
+{
+  "cases": [
+    { "key": "valid-key_1.0", "valid": true },
+    { "key": "a", "valid": true },
+    { "key": "sim.results-2026", "valid": true },
+    { "key": "", "valid": false },
+    { "key": "   ", "valid": false },
+    { "key": " leading", "valid": false },
+    { "key": "trailing ", "valid": false },
+    { "key": ".", "valid": false },
+    { "key": "..", "valid": false },
+    { "key": "has space", "valid": false },
+    { "key": "has/slash", "valid": false },
+    { "key": "has\\backslash", "valid": false },
+    { "key": "bad:colon", "valid": false },
+    { "key": "bad*star", "valid": false },
+    { "key": "bad?question", "valid": false },
+    { "key": "bad<lt", "valid": false },
+    { "key": "bad>gt", "valid": false },
+    { "key": "bad|pipe", "valid": false },
+    { "key": "bad\"quote", "valid": false },
+    { "key": "ctrl\nchar", "valid": false },
+    { "key": "ctrl\tchar", "valid": false }
+  ]
+}

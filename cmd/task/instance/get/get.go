@@ -3,7 +3,6 @@ package get
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"numerous.com/cli/internal/app"
@@ -33,7 +32,7 @@ func getInstance(ctx context.Context, service taskGetService, params TaskGetInpu
 }
 
 func printTaskInstanceDetails(taskInstance app.TaskInstance) {
-	commandStr := strings.Join(taskInstance.Task.Command, " ")
+	commandStr := app.FormatTaskCommand(taskInstance.Task.Command)
 
 	println("Task Instance Details:")
 	println()

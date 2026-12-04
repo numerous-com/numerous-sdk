@@ -1,0 +1,124 @@
+name: Julia SDK CI
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "julia/**"
+      - ".github/workflows/julia.yml"
+  pull_request:
+    paths:
+      - "julia/**"
+      - ".github/workflows/julia.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: julia-sdk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  format-julia:
+    name: Format check Julia SDK
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: julia-actions/setup-julia@4c0cb0fce8556fdb04a90347310e5db8b1f98fb9 # v2
+        with:
+          version: "1"
+      - uses: julia-actions/cache@d10a6fd8f31b12404a54613ebad242900567f2b9 # v2
+      - name: Check formatting with JuliaFormatter
+        run: |
+          julia -e '
+            using Pkg
+            Pkg.activate(; temp=true)
+            Pkg.add(name="JuliaFormatter", version="1")
+            using JuliaFormatter
+            ok = format("julia"; overwrite=false)
+            if !ok
+              error("Julia files are not formatted according to julia/.JuliaFormatter.toml. Run JuliaFormatter.format(\"julia\").")
+            end
+          '
+
+  test-julia:
+    name: Test Julia ${{ matrix.version }} (${{ matrix.os }})
+    timeout-minutes: 20
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      actions: write
+    strategy:
+      fail-fast: false
+      matrix:
+        version:
+          - "1.10"
+          - "1"
+        os:
+          - ubuntu-latest
+          - macos-latest
+          - windows-latest
+        exclude:
+          - os: macos-latest
+            version: "1.10"
+          - os: windows-latest
+            version: "1.10"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: julia-actions/setup-julia@4c0cb0fce8556fdb04a90347310e5db8b1f98fb9 # v2
+        with:
+          version: ${{ matrix.version }}
+      - uses: julia-actions/cache@d10a6fd8f31b12404a54613ebad242900567f2b9 # v2
+      - uses: julia-actions/julia-buildpkg@e3eb439fad4f9aba7da2667e7510e4a46ebc46e1 # v1
+        with:
+          project: julia
+      - uses: julia-actions/julia-runtest@e89ac6c957d7c4d7e0cb3162f12d8290a008f9d1 # v1
+        with:
+          project: julia
+          coverage: true
+      - name: Compute and enforce Julia SDK coverage (>= 85%)
+        if: matrix.os == 'ubuntu-latest' && matrix.version == '1'
+        shell: bash
+        run: |
+          julia -e '
+            using Printf
+            let covered = 0, total = 0
+              for (root, _, files) in walkdir("julia/src")
+                for f in sort(files)
+                  endswith(f, ".cov") || continue
+                  path = joinpath(root, f)
+                  f_cov = 0
+                  f_tot = 0
+                  for line in eachline(path)
+                    length(line) >= 9 || continue
+                    prefix = strip(line[1:9])
+                    prefix == "-" && continue
+                    n = tryparse(Int, prefix)
+                    n === nothing && continue
+                    f_tot += 1
+                    n > 0 && (f_cov += 1)
+                  end
+                  covered += f_cov
+                  total += f_tot
+                  pct = f_tot == 0 ? 100.0 : 100.0 * f_cov / f_tot
+                  @printf("%-55s %4d / %4d (%5.1f%%)\n", path, f_cov, f_tot, pct)
+                end
+              end
+              total_pct = total == 0 ? 0.0 : 100.0 * covered / total
+              @printf("\nTOTAL: %d / %d (%.1f%%)\n", covered, total, total_pct)
+              open("julia-coverage.txt", "w") do io
+                @printf(io, "%.0f%%\n", total_pct)
+              end
+              if total_pct < 85.0
+                error(@sprintf("Julia SDK coverage %.1f%% is below required 85.0%% threshold", total_pct))
+              end
+            end
+          '
+      - name: Upload coverage artifact
+        if: matrix.os == 'ubuntu-latest' && matrix.version == '1'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: julia-coverage
+          path: ./julia-coverage.txt

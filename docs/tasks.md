@@ -165,5 +165,39 @@ When your app is deployed to the Numerous Platform, tasks are executed by the
 platform executor. No code changes are required; the executor is selected
 automatically based on environment variables set by the platform.
 
-See [Using the SDK locally](using_the_sdk_locally.md) for information about
-how to configure the executor when running outside the platform.
+### Configuring tasks in `numerous.toml`
+
+Declare platform tasks under `[[tasks]]` in your `numerous.toml`. Tasks either
+reuse your app's image (by setting `command`) or build their own dedicated
+Docker image (by setting `docker`):
+
+```toml
+# Task running inside the app's own image
+[[tasks]]
+name = "python_job"
+command = "python run_job.py"
+
+# Task running in its own isolated Docker image (e.g. Julia, Rust, or heavy solvers)
+[[tasks]]
+name = "julia_sim"
+docker = { dockerfile = "tasks/julia_sim/Dockerfile", context = "tasks/julia_sim" }
+```
+
+- When `docker` is specified on a task, `command` is **optional**—if omitted,
+  Numerous falls back to the image's `ENTRYPOINT` / `CMD`.
+- Paths in `docker.dockerfile` and `docker.context` are relative to the app root,
+  and the `Dockerfile` must reside inside its `context`.
+- Top-level `exclude` patterns in `numerous.toml` apply to the uploaded archive
+  before task images are built, so make sure your task files are not excluded.
+- Each task container automatically receives `NUMEROUS_API_URL`,
+  `NUMEROUS_API_ACCESS_TOKEN`, `NUMEROUS_ORGANIZATION_ID`,
+  `NUMEROUS_DEPLOYMENT_ID`, `NUMEROUS_TASK_INSTANCE_ID`, and
+  `NUMEROUS_INPUT_DATA`.
+- If the task uses an SDK to read inputs, report progress, or save results to
+  Collections, install the SDK (`numerous` for Python or `Numerous.jl` for
+  Julia) inside that task's Docker image.
+
+See the [Python App + Julia Simulation Task tutorial](tutorials/python_app_julia_task.md)
+for a complete end-to-end walkthrough of running a Julia simulation from a
+Python web app, and [Using the SDK locally](using_the_sdk_locally.md) for local
+executor configuration.

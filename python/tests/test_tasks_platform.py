@@ -320,16 +320,20 @@ def test_platform_store_list_task_instances_requires_task_id(
         store.list_task_instances(task_id=None)
 
 
-def test_platform_store_register_task_is_noop(store: PlatformTaskStore) -> None:
+def test_platform_store_register_task_normalizes_id_to_name(
+    store: PlatformTaskStore,
+) -> None:
     task_def = TaskDefinition(
-        id=FIRST_TASK_ID,
+        id="local-random-uuid",
         name=FIRST_TASK_ID,
         func=lambda: None,
     )
 
     result = store.register_task(task_def)
 
-    assert result == task_def
+    assert result.id == FIRST_TASK_ID
+    assert result.name == FIRST_TASK_ID
+    assert result.func is task_def.func
 
 
 def test_platform_store_register_instance_is_noop(store: PlatformTaskStore) -> None:
@@ -599,3 +603,31 @@ def test_platform_controller_set_status_raises_error(client: Client) -> None:
 
     with pytest.raises(NotImplementedError, match="Cannot set status in platform mode"):
         controller.set_status(TaskStatus.COMPLETED)
+
+
+def test_task_decorator_list_instances_uses_task_name_in_platform_mode(
+    client: Client,
+    gql: Mock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import sys
+
+    from numerous.tasks import task as task_decorator
+
+    task_module = sys.modules["numerous.tasks.task"]
+    store = PlatformTaskStore(client, ORGANIZATION_SLUG, DEPLOY_ID)
+    monkeypatch.setattr(task_module, "_store", store)
+    gql.task_instances.return_value = TaskInstances(taskInstances=[])
+
+    @task_decorator(name="julia_sim")
+    def julia_sim(steps: int = 10) -> int:
+        return steps
+
+    assert julia_sim.task_def.id == "julia_sim"  # type: ignore[attr-defined]
+    assert julia_sim.list_instances() == []  # type: ignore[attr-defined]
+    gql.task_instances.assert_called_once_with(
+        organization_slug=ORGANIZATION_SLUG,
+        deploy_id=DEPLOY_ID,
+        task_id="julia_sim",
+        **HEADERS_WITH_AUTHORIZATION,
+    )

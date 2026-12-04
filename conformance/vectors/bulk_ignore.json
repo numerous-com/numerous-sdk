@@ -1,0 +1,20 @@
+{
+  "ignore_lines": [
+    "# Comments are ignored",
+    "",
+    "*.log",
+    "temp/",
+    "!important.log",
+    "secret.txt"
+  ],
+  "cases": [
+    { "path": "app.log", "is_dir": false, "ignored": true },
+    { "path": "sub/debug.log", "is_dir": false, "ignored": true },
+    { "path": "important.log", "is_dir": false, "ignored": false },
+    { "path": "temp", "is_dir": true, "ignored": true },
+    { "path": "temp/data.bin", "is_dir": false, "ignored": true },
+    { "path": "secret.txt", "is_dir": false, "ignored": true },
+    { "path": "README.md", "is_dir": false, "ignored": false },
+    { "path": "sub/results.csv", "is_dir": false, "ignored": false }
+  ]
+}

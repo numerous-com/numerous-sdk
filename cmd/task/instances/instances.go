@@ -3,7 +3,6 @@ package instances
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"numerous.com/cli/internal/app"
@@ -63,7 +62,7 @@ func listInstances(ctx context.Context, service taskInstancesService, params Tas
 }
 
 func printTaskInstance(taskInstance app.TaskInstance) {
-	commandStr := strings.Join(taskInstance.Task.Command, " ")
+	commandStr := app.FormatTaskCommand(taskInstance.Task.Command)
 
 	println("Instance: " + taskInstance.ID)
 	println("Task:     " + taskInstance.Task.ID)

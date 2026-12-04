@@ -1,0 +1,15 @@
+name = "Python + Julia Simulation App"
+description = "Slim Python Streamlit web app running a heavy Julia simulation as an isolated Numerous Task"
+cover_image = "app_cover.jpg"
+port = 8501
+exclude = ["*venv", "venv*", ".git", ".env", "collections", "tasks/julia_sim/Manifest.toml"]
+
+[python]
+library = "streamlit"
+version = "3.12"
+app_file = "app.py"
+requirements_file = "requirements.txt"
+
+[[tasks]]
+name = "julia_sim"
+docker = { dockerfile = "tasks/julia_sim/Dockerfile", context = "tasks/julia_sim" }

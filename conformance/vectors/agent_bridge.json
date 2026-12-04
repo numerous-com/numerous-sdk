@@ -1,0 +1,28 @@
+{
+  "escape_cases": [
+    {
+      "name": "script close tag and html comment and line separators",
+      "context": {
+        "html": "</script><script>alert(1)</script>",
+        "comment": "<!-- sneaky -->",
+        "sep": "a\u2028b\u2029c"
+      },
+      "must_not_contain": ["</script>", "<!--", "\u2028", "\u2029"],
+      "must_contain": ["<\\/script>", "<\\!--", "\\u2028", "\\u2029"]
+    }
+  ],
+  "script_cases": [
+    {
+      "name": "context and action registration",
+      "context": { "run": "r-1" },
+      "actions": { "refresh": "function () { return true; }" },
+      "must_contain": [
+        "<script>",
+        "</script>",
+        "window.__numerousAgentContext",
+        "window.__numerousAgent.setContext",
+        "window.__numerousAgent.registerAction(\"refresh\""
+      ]
+    }
+  ]
+}

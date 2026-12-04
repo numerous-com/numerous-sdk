@@ -1,0 +1,41 @@
+{
+  "valid": [
+    {
+      "name": "empty object",
+      "data": {}
+    },
+    {
+      "name": "nested primitives and arrays",
+      "data": {
+        "str": "hello",
+        "int": 42,
+        "bool": true,
+        "nested": {
+          "key": "val"
+        },
+        "list": [1, 2, 3]
+      }
+    },
+    {
+      "name": "unicode values",
+      "data": {
+        "city": "København",
+        "symbol": "Δx"
+      }
+    }
+  ],
+  "invalid_base64_payloads": [
+    {
+      "name": "json array instead of object",
+      "base64": "WzEsIDIsIDNd"
+    },
+    {
+      "name": "json string instead of object",
+      "base64": "ImhlbGxvIg=="
+    },
+    {
+      "name": "json number instead of object",
+      "base64": "MTIz"
+    }
+  ]
+}

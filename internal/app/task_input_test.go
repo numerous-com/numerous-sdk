@@ -9,6 +9,17 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+func TestFormatTaskCommand(t *testing.T) {
+	t.Run("returns joined command when non-empty", func(t *testing.T) {
+		assert.Equal(t, "julia --project=. simulate.jl", FormatTaskCommand([]string{"julia", "--project=.", "simulate.jl"}))
+	})
+
+	t.Run("returns image default placeholder when command is empty", func(t *testing.T) {
+		assert.Equal(t, "(image default)", FormatTaskCommand(nil))
+		assert.Equal(t, "(image default)", FormatTaskCommand([]string{}))
+	})
+}
+
 func TestDecodeTaskDataForDisplay(t *testing.T) {
 	t.Run("returns (none) for nil input", func(t *testing.T) {
 		result := DecodeTaskDataForDisplay(nil)

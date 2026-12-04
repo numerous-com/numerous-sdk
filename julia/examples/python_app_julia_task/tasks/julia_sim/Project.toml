@@ -1,0 +1,8 @@
+name = "JuliaSimTask"
+version = "0.1.0"
+
+[deps]
+Numerous = "ea0bd59d-f4d1-4d20-8184-265c46196b5d"
+
+[compat]
+julia = "1.10"
