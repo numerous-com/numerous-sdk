@@ -671,6 +671,7 @@ type AppDeploymentWorkload {
   subscription: AppSubscription # optional, set if workload is related to a subscription
   startedAt: Time!
   status: AppDeploymentStatus!
+  statusReason: String
   logs(last: Int): AppDeployLogEntryConnection!
   cpuUsage: AppDeploymentResourceUsage
   memoryUsageMB: AppDeploymentResourceUsage
@@ -741,6 +742,7 @@ type AppBuildErrorEvent {
 
 type AppDeploymentStatusEvent {
   status: AppDeploymentStatus
+  message: String
 }
 
 union AppDeployEvent =

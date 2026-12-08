@@ -18,6 +18,8 @@ type AppBuildErrorEvent struct {
 
 type AppDeploymentStatusEvent struct {
 	Status string
+	// Aliased: the build events' message is String!, and the two can't share a response name.
+	Message *string `graphql:"statusMessage: message"`
 }
 
 type DeployEventsInput struct {

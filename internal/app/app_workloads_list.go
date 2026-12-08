@@ -24,6 +24,7 @@ type AppWorkload struct {
 	Subscription     *AppWorkloadSubscription
 	StartedAt        time.Time
 	Status           string
+	StatusReason     *string
 	LogEntries       []AppDeployLogEntry
 	CPUUsage         AppWorkloadResourceUsage
 	MemoryUsageMB    AppWorkloadResourceUsage
@@ -36,6 +37,7 @@ type ListAppWorkloadsInput struct {
 
 type appWorkloadsResponseWorkload struct {
 	Status       string
+	StatusReason *string
 	Organization *struct {
 		Slug string
 	}
@@ -61,6 +63,7 @@ const queryAppWorkloadsText = `
 query CLIListAppWorkloads($appID: ID!, $metricsSince: Time!) {
 	appWorkloads(appID: $appID, input: {metricsSince: $metricsSince}) {
 		status
+		statusReason
 		startedAt
 		organization {
 			slug
@@ -126,6 +129,7 @@ func appWorkloadFromResponse(responseWorkload appWorkloadsResponseWorkload) AppW
 	wl := AppWorkload{
 		StartedAt:     responseWorkload.StartedAt,
 		Status:        responseWorkload.Status,
+		StatusReason:  responseWorkload.StatusReason,
 		LogEntries:    responseWorkload.Logs.Edges,
 		CPUUsage:      responseWorkload.CPUUsage,
 		MemoryUsageMB: responseWorkload.MemoryUsageMB,
