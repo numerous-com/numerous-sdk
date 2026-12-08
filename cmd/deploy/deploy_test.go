@@ -45,14 +45,7 @@ func TestDeploy(t *testing.T) {
 		mockVersionDeployUntilDeployEvents(apps)
 		call := apps.On("DeployEvents", mock.Anything, mock.Anything)
 		call.Run(func(args mock.Arguments) {
-			input := args.Get(1).(app.DeployEventsInput)
-			for _, ev := range events {
-				if err := input.Handler(ev); err != nil {
-					call.Return(err)
-					return
-				}
-			}
-			call.Return(nil)
+			call.Return(handleDeployEvents(args.Get(1).(app.DeployEventsInput), events))
 		})
 
 		return apps
@@ -503,6 +496,17 @@ func cleanNonASCIIAndANSI(s string) string {
 	}
 
 	return cleaned
+}
+
+// Like the real subscription: the first handler error stops it and is returned.
+func handleDeployEvents(input app.DeployEventsInput, events []app.DeployEvent) error {
+	for _, ev := range events {
+		if err := input.Handler(ev); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func ref[T any](v T) *T {
