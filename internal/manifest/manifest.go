@@ -6,11 +6,20 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/BurntSushi/toml"
 )
 
 const ManifestFileName string = "numerous.toml"
+
+var (
+	ErrDockerImageWithDockerfile  = errors.New("[docker] `image` cannot be combined with `dockerfile` or `context`")
+	ErrDockerImageWithPython      = errors.New("[docker] `image` cannot be combined with a [python] section")
+	ErrDockerImageInvalid         = errors.New("[docker] `image` is not a valid image reference")
+	ErrDockerRegistryWithoutImage = errors.New("[docker.registry] is only used with [docker] `image`")
+	ErrDockerRegistryIncomplete   = errors.New("[docker.registry] needs both `username` and `token_env`")
+)
 
 type Manifest struct {
 	App
@@ -26,8 +35,53 @@ type MCP struct {
 }
 
 type Docker struct {
-	Dockerfile string `toml:"dockerfile,omitempty" json:"dockerfile,omitempty"`
-	Context    string `toml:"context,omitempty" json:"context,omitempty"`
+	Dockerfile string    `toml:"dockerfile,omitempty" json:"dockerfile,omitempty"`
+	Context    string    `toml:"context,omitempty" json:"context,omitempty"`
+	Image      string    `toml:"image,omitempty" json:"image,omitempty"`
+	Registry   *Registry `toml:"registry,omitempty" json:"registry,omitempty"`
+}
+
+type Registry struct {
+	Username string `toml:"username" json:"username"`
+	TokenEnv string `toml:"token_env" json:"token_env"`
+}
+
+func (d *Docker) IsPrebuilt() bool {
+	return d != nil && d.Image != ""
+}
+
+func (m *Manifest) ValidateDocker() error {
+	d := m.Docker
+	if d == nil {
+		return nil
+	}
+
+	if !d.IsPrebuilt() {
+		if d.Registry != nil {
+			return ErrDockerRegistryWithoutImage
+		}
+
+		return nil
+	}
+
+	var errs []error
+	if d.Dockerfile != "" || d.Context != "" {
+		errs = append(errs, ErrDockerImageWithDockerfile)
+	}
+
+	if m.Python != nil {
+		errs = append(errs, ErrDockerImageWithPython)
+	}
+
+	if strings.TrimSpace(d.Image) == "" || strings.ContainsAny(d.Image, " \t\r\n") {
+		errs = append(errs, ErrDockerImageInvalid)
+	}
+
+	if r := d.Registry; r != nil && (strings.TrimSpace(r.Username) == "" || strings.TrimSpace(r.TokenEnv) == "") {
+		errs = append(errs, ErrDockerRegistryIncomplete)
+	}
+
+	return errors.Join(errs...)
 }
 
 type Python struct {

@@ -45,7 +45,10 @@ func appWizard(asker Asker, as AppAnswers) (AppAnswers, error) {
 	return as, nil
 }
 
-var dockerfileLibraryName = "Dockerfile"
+var (
+	dockerfileLibraryName  = "Dockerfile"
+	dockerImageLibraryName = "Prebuilt Docker image"
+)
 
 func libraryQuestion(name, prompt string) *survey.Question {
 	libraryNames := []string{}
@@ -53,7 +56,7 @@ func libraryQuestion(name, prompt string) *survey.Question {
 		libraryNames = append(libraryNames, lib.Name)
 	}
 
-	libraryNames = append(libraryNames, dockerfileLibraryName)
+	libraryNames = append(libraryNames, dockerfileLibraryName, dockerImageLibraryName)
 
 	return &survey.Question{
 		Name: name,

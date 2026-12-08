@@ -6,7 +6,10 @@ import (
 	"path/filepath"
 )
 
-const DockerfileLibraryKey = "dockerfile"
+const (
+	DockerfileLibraryKey  = "dockerfile"
+	DockerImageLibraryKey = "docker-image"
+)
 
 var ErrNoBootstrapDockerfileExists = errors.New("cannot bootstrap with pre-existing dockerfile")
 

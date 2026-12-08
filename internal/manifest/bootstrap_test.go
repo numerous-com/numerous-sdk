@@ -392,4 +392,32 @@ func TestBootstrapDockerApp(t *testing.T) {
 		test.AssertFileContent(t, appFilePath, appContent)
 		test.AssertFileContent(t, requirementsFilePath, requirementsContent)
 	})
+
+	t.Run("given prebuilt image it writes manifest without bootstrapping dockerfile files", func(t *testing.T) {
+		appDir := t.TempDir()
+		m := Manifest{
+			App: App{
+				Name:       "Prebuilt App",
+				CoverImage: "cover_image.png",
+				Port:       8080,
+			},
+			Docker: &Docker{
+				Image: "ghcr.io/acme/my-app:1.4.2",
+				Registry: &Registry{
+					Username: "acme-bot",
+					TokenEnv: "GHCR_TOKEN",
+				},
+			},
+		}
+
+		err := m.BootstrapFiles(appDir)
+
+		assert.NoError(t, err)
+		assert.FileExists(t, filepath.Join(appDir, ManifestFileName))
+		assert.FileExists(t, filepath.Join(appDir, "cover_image.png"))
+		assert.FileExists(t, filepath.Join(appDir, ".gitignore"))
+		assert.NoFileExists(t, filepath.Join(appDir, "Dockerfile"))
+		assert.NoFileExists(t, filepath.Join(appDir, "app.py"))
+		assert.NoFileExists(t, filepath.Join(appDir, "requirements.txt"))
+	})
 }

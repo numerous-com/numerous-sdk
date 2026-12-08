@@ -12,6 +12,7 @@ import (
 	"numerous.com/cli/internal/app"
 	"numerous.com/cli/internal/appident"
 	"numerous.com/cli/internal/config"
+	"numerous.com/cli/internal/manifest"
 	"numerous.com/cli/internal/output"
 	"numerous.com/cli/internal/test"
 
@@ -476,6 +477,118 @@ func TestDeploy(t *testing.T) {
 		actual := runMCPDeploy(t, mockAppExists())
 		assert.Contains(t, actual, "<non-ascii> Access your app at: https://www.numerous.com/app/organization/organization-slug/private/app-slug\n")
 		assert.NotContains(t, actual, "Access your app's MCP server at:")
+	})
+
+	t.Run("given invalid docker manifest it fails before remote calls", func(t *testing.T) {
+		appDir := t.TempDir()
+		test.WriteFile(t, filepath.Join(appDir, "numerous.toml"), []byte(`name = "Invalid Prebuilt App"
+description = "desc"
+port = 8080
+
+[docker]
+dockerfile = "Dockerfile"
+image = "ghcr.io/acme/my-app:1.0.0"
+`))
+
+		err := deploy(context.TODO(), nil, deployInput{appDir: appDir, orgSlug: slug, appSlug: appSlug})
+
+		assert.ErrorIs(t, err, manifest.ErrDockerImageWithDockerfile)
+	})
+
+	t.Run("given private prebuilt image without token_env in .env it fails before remote calls", func(t *testing.T) {
+		for _, tc := range []struct {
+			name       string
+			envContent *string
+		}{
+			{
+				name:       "no .env file",
+				envContent: nil,
+			},
+			{
+				name:       ".env missing token_env",
+				envContent: ref("OTHER_SECRET=value\n"),
+			},
+			{
+				name:       ".env with empty token_env",
+				envContent: ref("GHCR_TOKEN=\n"),
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				appDir := t.TempDir()
+				test.WriteFile(t, filepath.Join(appDir, "numerous.toml"), []byte(`name = "Private Prebuilt App"
+description = "desc"
+port = 8080
+
+[docker]
+image = "ghcr.io/acme/my-app:1.0.0"
+
+[docker.registry]
+username = "acme-bot"
+token_env = "GHCR_TOKEN"
+`))
+				if tc.envContent != nil {
+					test.WriteFile(t, filepath.Join(appDir, ".env"), []byte(*tc.envContent))
+				}
+
+				stdoutR, err := test.RunEWithPatchedStdout(t, func() error {
+					return deploy(context.TODO(), nil, deployInput{appDir: appDir, orgSlug: slug, appSlug: appSlug})
+				})
+
+				assert.ErrorIs(t, err, errMissingRegistryTokenSecret)
+				out, _ := io.ReadAll(stdoutR)
+				cleaned := cleanNonASCIIAndANSI(string(out))
+				assert.Contains(t, cleaned, `Missing registry token secret "GHCR_TOKEN"`)
+				assert.Contains(t, cleaned, "GHCR_TOKEN=<your-registry-token>")
+			})
+		}
+	})
+
+	t.Run("given private prebuilt image with token_env in .env it deploys and sends secret", func(t *testing.T) {
+		appDir := t.TempDir()
+		test.WriteFile(t, filepath.Join(appDir, "numerous.toml"), []byte(`name = "Private Prebuilt App"
+description = "desc"
+port = 8080
+
+[docker]
+image = "ghcr.io/acme/my-app:1.0.0"
+
+[docker.registry]
+username = "acme-bot"
+token_env = "GHCR_TOKEN"
+`))
+		test.WriteFile(t, filepath.Join(appDir, ".env"), []byte("GHCR_TOKEN=ghp_test_token\n"))
+
+		apps := &mockAppService{}
+		apps.On("ReadApp", mock.Anything, mock.Anything).Return(app.ReadAppOutput{AppID: appID}, nil)
+		apps.On("CreateVersion", mock.Anything, mock.Anything).Return(app.CreateAppVersionOutput{AppVersionID: appVersionID}, nil)
+		apps.On("AppVersionUploadURL", mock.Anything, mock.Anything).Return(app.AppVersionUploadURLOutput{UploadURL: uploadURL}, nil)
+		apps.On("UploadAppSource", mock.Anything, mock.Anything).Return(nil)
+		apps.On("DeployApp", mock.Anything, app.DeployAppInput{
+			AppVersionID: appVersionID,
+			Secrets:      map[string]string{"GHCR_TOKEN": "ghp_test_token"},
+		}).Return(app.DeployAppOutput{DeploymentVersionID: deployVersionID}, nil)
+		apps.On("DeployEvents", mock.Anything, mock.Anything).Return(nil)
+
+		err := deploy(context.TODO(), apps, deployInput{appDir: appDir, orgSlug: slug, appSlug: appSlug})
+
+		assert.NoError(t, err)
+		apps.AssertExpectations(t)
+	})
+
+	t.Run("given public prebuilt image without .env it deploys cleanly", func(t *testing.T) {
+		appDir := t.TempDir()
+		test.WriteFile(t, filepath.Join(appDir, "numerous.toml"), []byte(`name = "Public Prebuilt App"
+description = "desc"
+port = 8080
+
+[docker]
+image = "ghcr.io/acme/my-app:1.0.0"
+`))
+		apps := mockAppExists()
+
+		err := deploy(context.TODO(), apps, deployInput{appDir: appDir, orgSlug: slug, appSlug: appSlug})
+
+		assert.NoError(t, err)
 	})
 }
 

@@ -33,15 +33,17 @@ func (m *Manifest) BootstrapFiles(basePath string) error {
 			return err
 		}
 	case m.Docker != nil:
-		err := m.Docker.bootstrapFiles(basePath, m.Port)
-		if errors.Is(err, ErrNoBootstrapDockerfileExists) {
-			output.Notify(
-				"Skipping Dockerfile bootstrapping",
-				"A Dockerfile already exists at %q, so Numerous CLI will not bootstrap an example Dockerfile app.",
-				filepath.Join(basePath, m.Docker.Dockerfile),
-			)
-		} else if err != nil {
-			return err
+		if !m.Docker.IsPrebuilt() {
+			err := m.Docker.bootstrapFiles(basePath, m.Port)
+			if errors.Is(err, ErrNoBootstrapDockerfileExists) {
+				output.Notify(
+					"Skipping Dockerfile bootstrapping",
+					"A Dockerfile already exists at %q, so Numerous CLI will not bootstrap an example Dockerfile app.",
+					filepath.Join(basePath, m.Docker.Dockerfile),
+				)
+			} else if err != nil {
+				return err
+			}
 		}
 	default:
 		return ErrNoLibraryBootstrapped
