@@ -126,6 +126,49 @@ func TestAppWorkloadsList(t *testing.T) {
 		assert.Equal(t, expected, actual)
 	})
 
+	t.Run("given status reason it is mapped onto the workload", func(t *testing.T) {
+		doer := test.MockDoer{}
+		c := test.CreateTestGQLClient(t, &doer)
+		s := New(c, nil, nil)
+
+		appWorkloadsRespBody := `
+				{
+					"data": {
+						"appWorkloads": [
+							{
+								"organization": {"slug": "test-organization-slug"},
+								"startedAt": "2024-01-01T13:00:00.000Z",
+								"status": "PENDING",
+								"statusReason": "waiting for capacity",
+								"logs": {"edges": []},
+								"cpuUsage": {"current": 0},
+								"memoryUsageMB": {"current": 0}
+							},
+							{
+								"organization": {"slug": "test-organization-slug"},
+								"startedAt": "2024-01-01T13:00:00.000Z",
+								"status": "RUNNING",
+								"statusReason": null,
+								"logs": {"edges": []},
+								"cpuUsage": {"current": 0},
+								"memoryUsageMB": {"current": 0}
+							}
+						]
+					}
+				}
+			`
+		resp := test.JSONResponse(appWorkloadsRespBody)
+		doer.On("Do", mock.Anything).Return(resp, nil).Once()
+
+		actual, err := s.ListAppWorkloads(context.TODO(), ListAppWorkloadsInput{AppID: "test-app-id"})
+
+		assert.NoError(t, err)
+		if assert.Len(t, actual, 2) {
+			assert.Equal(t, ref("waiting for capacity"), actual[0].StatusReason)
+			assert.Nil(t, actual[1].StatusReason)
+		}
+	})
+
 	t.Run("given graphql error it returns expected error", func(t *testing.T) {
 		doer := test.MockDoer{}
 		c := test.CreateTestGQLClient(t, &doer)

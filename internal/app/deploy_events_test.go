@@ -47,6 +47,19 @@ func TestDeployEvents(t *testing.T) {
 			},
 		},
 		{
+			name: "returns deploy status event messages",
+			sms: []test.SubMessage{
+				{Msg: `{"appDeployEvents": {"__typename": "AppDeploymentStatusEvent", "status": "PENDING", "statusMessage": "waiting for capacity"}}`},
+				{Msg: `{"appDeployEvents": {"__typename": "AppDeploymentStatusEvent", "status": "PENDING", "statusMessage": null}}`},
+				{Msg: `{"appDeployEvents": {"__typename": "AppDeploymentStatusEvent", "status": "ERROR", "statusMessage": "workload failed to start: exited with code 1"}}`},
+			},
+			expected: []DeployEvent{
+				{Typename: "AppDeploymentStatusEvent", DeploymentStatus: AppDeploymentStatusEvent{Status: "PENDING", Message: ref("waiting for capacity")}},
+				{Typename: "AppDeploymentStatusEvent", DeploymentStatus: AppDeploymentStatusEvent{Status: "PENDING", Message: nil}},
+				{Typename: "AppDeploymentStatusEvent", DeploymentStatus: AppDeploymentStatusEvent{Status: "ERROR", Message: ref("workload failed to start: exited with code 1")}},
+			},
+		},
+		{
 			name: "returns expected build errors",
 			sms: []test.SubMessage{
 				{Msg: `{"appDeployEvents": {"__typename": "AppBuildErrorEvent", "message": "error 1"}}`},

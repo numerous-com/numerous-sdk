@@ -27,12 +27,54 @@ func TestDeploy(t *testing.T) {
 	const uploadURL = "https://upload/url"
 	const deployVersionID = "deploy-version-id"
 
-	mockVersionDeployWithDeployEventsRun := func(apps *mockAppService, deployEventsRun func(mock.Arguments)) {
+	mockVersionDeployUntilDeployEvents := func(apps *mockAppService) {
 		apps.On("CreateVersion", mock.Anything, mock.Anything).Return(app.CreateAppVersionOutput{AppVersionID: appVersionID}, nil)
 		apps.On("AppVersionUploadURL", mock.Anything, mock.Anything).Return(app.AppVersionUploadURLOutput{UploadURL: uploadURL}, nil)
 		apps.On("UploadAppSource", mock.Anything, mock.Anything).Return(nil)
 		apps.On("DeployApp", mock.Anything, mock.Anything).Return(app.DeployAppOutput{DeploymentVersionID: deployVersionID}, nil)
+	}
+
+	mockVersionDeployWithDeployEventsRun := func(apps *mockAppService, deployEventsRun func(mock.Arguments)) {
+		mockVersionDeployUntilDeployEvents(apps)
 		apps.On("DeployEvents", mock.Anything, mock.Anything).Run(deployEventsRun).Return(nil)
+	}
+
+	mockAppExistsWithDeployEvents := func(events ...app.DeployEvent) *mockAppService {
+		apps := &mockAppService{}
+		apps.On("ReadApp", mock.Anything, mock.Anything).Return(app.ReadAppOutput{AppID: appID}, nil)
+		mockVersionDeployUntilDeployEvents(apps)
+		call := apps.On("DeployEvents", mock.Anything, mock.Anything)
+		call.Run(func(args mock.Arguments) {
+			input := args.Get(1).(app.DeployEventsInput)
+			for _, ev := range events {
+				if err := input.Handler(ev); err != nil {
+					call.Return(err)
+					return
+				}
+			}
+			call.Return(nil)
+		})
+
+		return apps
+	}
+
+	statusEvent := func(status string, message *string) app.DeployEvent {
+		return app.DeployEvent{Typename: "AppDeploymentStatusEvent", DeploymentStatus: app.AppDeploymentStatusEvent{Status: status, Message: message}}
+	}
+
+	runDeployOutput := func(t *testing.T, apps *mockAppService, verbose bool) (string, error) {
+		t.Helper()
+		appDir := t.TempDir()
+		test.CopyDir(t, "../../testdata/streamlit_app", appDir)
+
+		stdoutR, err := test.RunEWithPatchedStdout(t, func() error {
+			return deploy(context.TODO(), apps, deployInput{appDir: appDir, orgSlug: slug, appSlug: appSlug, verbose: verbose})
+		})
+		out, _ := io.ReadAll(stdoutR)
+		_, afterUpload, found := strings.Cut(cleanNonASCIIAndANSI(string(out)), "Uploading app archive................................OK\n")
+		assert.True(t, found, "output must contain the upload step")
+
+		return afterUpload, err
 	}
 
 	mockVersionDeploy := func(apps *mockAppService) {
@@ -267,6 +309,86 @@ func TestDeploy(t *testing.T) {
 		assert.Equal(t, strings.Join(expected, ""), actual)
 	})
 
+	t.Run("given error status with message it prints the message verbatim", func(t *testing.T) {
+		const message = "workload failed to start: image example/app%2Fweb not found"
+		apps := mockAppExistsWithDeployEvents(
+			statusEvent("PENDING", ref("waiting for capacity")),
+			statusEvent("ERROR", ref(message)),
+		)
+
+		actual, err := runDeployOutput(t, apps, false)
+
+		var statusErr *deployStatusError
+		assert.ErrorAs(t, err, &statusErr)
+		expected := strings.Join([]string{
+			"<non-ascii> Deploying app........................................",
+			"\r<non-ascii> Deploying app........................................Error\n",
+			"<non-ascii> Error occurred during deploy\n",
+			message + "\n",
+		}, "")
+		assert.Equal(t, expected, actual)
+	})
+
+	t.Run("given error status without message it prints the status", func(t *testing.T) {
+		apps := mockAppExistsWithDeployEvents(statusEvent("ERROR", nil))
+
+		actual, err := runDeployOutput(t, apps, false)
+
+		var statusErr *deployStatusError
+		assert.ErrorAs(t, err, &statusErr)
+		expected := strings.Join([]string{
+			"<non-ascii> Deploying app........................................",
+			"\r<non-ascii> Deploying app........................................Error\n",
+			"<non-ascii> Error occurred during deploy\n",
+			"Details: got status ERROR while deploying\n",
+		}, "")
+		assert.Equal(t, expected, actual)
+	})
+
+	t.Run("given build error it prints the message verbatim", func(t *testing.T) {
+		const message = "ERROR: HTTP error 404 while getting https://example.com/packages/my%2Dpackage.whl"
+		apps := mockAppExistsWithDeployEvents(app.DeployEvent{Typename: "AppBuildErrorEvent", BuildError: app.AppBuildErrorEvent{Message: message}})
+
+		actual, err := runDeployOutput(t, apps, false)
+
+		var buildErr *deployBuildError
+		assert.ErrorAs(t, err, &buildErr)
+		expected := strings.Join([]string{
+			"<non-ascii> Deploying app........................................",
+			"\r<non-ascii> Deploying app........................................Error\n",
+			"<non-ascii> Build error\n",
+			message + "\n",
+		}, "")
+		assert.Equal(t, expected, actual)
+	})
+
+	t.Run("given verbose and repeated pending message it prints the message once", func(t *testing.T) {
+		apps := mockAppExistsWithDeployEvents(
+			statusEvent("PENDING", nil),
+			statusEvent("PENDING", ref("waiting for capacity")),
+			statusEvent("PENDING", ref("waiting for capacity")),
+			statusEvent("PENDING", nil),
+			statusEvent("PENDING", ref("waiting for capacity")),
+			statusEvent("RUNNING", nil),
+		)
+
+		actual, err := runDeployOutput(t, apps, true)
+
+		assert.NoError(t, err)
+		expected := strings.Join([]string{
+			"<non-ascii> Deploying app........................................\n",
+			"\rDeploy Workload is pending",
+			"\rDeploy Workload is pending.\n",
+			"Deploy waiting for capacity\n",
+			"\rDeploy Workload is pending..",
+			"\rDeploy Workload is pending...",
+			"\rDeploy Workload is pending....\n",
+			"\rDeploy Workload is running\n",
+			"<non-ascii> Deploying app........................................OK\n",
+		}, "")
+		assert.True(t, strings.HasPrefix(actual, expected), "expected output to start with:\n%q\nactual:\n%q", expected, actual)
+	})
+
 	t.Run("given follow flag it reads deployment logs", func(t *testing.T) {
 		appDir := t.TempDir()
 		test.CopyDir(t, "../../testdata/streamlit_app", appDir)
@@ -376,9 +498,13 @@ func cleanNonASCIIAndANSI(s string) string {
 	}
 
 	cleaned := builder.String()
-	for _, code := range []string{output.AnsiRed, output.AnsiReset, output.AnsiGreen, output.AnsiFaint, output.AnsiCyanBold} {
+	for _, code := range []string{output.AnsiRed, output.AnsiReset, output.AnsiGreen, output.AnsiYellow, output.AnsiFaint, output.AnsiCyanBold} {
 		cleaned = strings.ReplaceAll(cleaned, code, "")
 	}
 
 	return cleaned
+}
+
+func ref[T any](v T) *T {
+	return &v
 }

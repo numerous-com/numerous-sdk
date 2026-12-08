@@ -36,6 +36,20 @@ func (e *deployBuildError) Error() string {
 	return e.Message
 }
 
+type deployStatusError struct {
+	Status  string
+	Message string
+}
+
+func (e *deployStatusError) Error() string {
+	err := fmt.Sprintf("got status %s while deploying", e.Status)
+	if e.Message != "" {
+		err += ": " + e.Message
+	}
+
+	return err
+}
+
 type appService interface {
 	ReadApp(ctx context.Context, input app.ReadAppInput) (app.ReadAppOutput, error)
 	Create(ctx context.Context, input app.CreateAppInput) (app.CreateAppOutput, error)
@@ -439,7 +453,7 @@ func deployApp(ctx context.Context, appVersionOutput app.CreateAppVersionOutput,
 
 				return &deployBuildError{Message: de.BuildError.Message}
 			case "AppDeploymentStatusEvent":
-				if err := appDeploymentStatusEventUpdater.update(de.DeploymentStatus.Status); err != nil {
+				if err := appDeploymentStatusEventUpdater.update(de.DeploymentStatus); err != nil {
 					return err
 				}
 			}
@@ -451,10 +465,14 @@ func deployApp(ctx context.Context, appVersionOutput app.CreateAppVersionOutput,
 	err = apps.DeployEvents(ctx, eventsInput)
 	if err != nil {
 		var buildError *deployBuildError
+		var statusError *deployStatusError
 		task.Error()
-		if errors.As(err, &buildError) {
-			output.PrintError("Build error", buildError.Message)
-		} else {
+		switch {
+		case errors.As(err, &buildError):
+			output.PrintError("Build error", "%s", buildError.Message)
+		case errors.As(err, &statusError) && statusError.Message != "":
+			output.PrintError("Error occurred during deploy", "%s", statusError.Message)
+		default:
 			output.PrintErrorDetails("Error occurred during deploy", err)
 		}
 
@@ -468,11 +486,18 @@ func deployApp(ctx context.Context, appVersionOutput app.CreateAppVersionOutput,
 type statusUpdater struct {
 	verbose               bool
 	lastStatus            *string
+	lastPendingMessage    string
 	sameStatusUpdateCount uint
 	task                  *output.Task
 }
 
-func (s *statusUpdater) update(status string) error {
+func (s *statusUpdater) update(event app.AppDeploymentStatusEvent) error {
+	status := event.Status
+	message := ""
+	if event.Message != nil {
+		message = *event.Message
+	}
+
 	if s.verbose {
 		if s.lastStatus != nil && *s.lastStatus != status {
 			s.task.EndUpdateLine()
@@ -487,12 +512,17 @@ func (s *statusUpdater) update(status string) error {
 
 		s.lastStatus = &status
 		s.task.UpdateLine("Deploy", "Workload is "+strings.ToLower(status)+strings.Repeat(".", int(s.sameStatusUpdateCount)))
+
+		if status == "PENDING" && message != "" && message != s.lastPendingMessage {
+			s.lastPendingMessage = message
+			s.task.AddLine("Deploy", message)
+		}
 	}
 
 	switch status {
 	case "PENDING", "RUNNING":
 	default:
-		return fmt.Errorf("got status %s while deploying", status)
+		return &deployStatusError{Status: status, Message: message}
 	}
 
 	return nil

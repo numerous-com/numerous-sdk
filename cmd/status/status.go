@@ -78,6 +78,9 @@ func printWorkload(workload app.AppWorkload) {
 	}
 
 	fmt.Printf("  Status: %s\n", workload.Status)
+	if workload.StatusReason != nil && *workload.StatusReason != "" {
+		fmt.Printf("  Reason: %s\n", *workload.StatusReason)
+	}
 	fmt.Printf("  Started at: %s (up for %s)\n", workload.StartedAt.Format(time.DateTime), humanizeDuration(time.Since(workload.StartedAt)))
 	printCPUUsage(workload.CPUUsage)
 	printMemoryUsage(workload.MemoryUsageMB)

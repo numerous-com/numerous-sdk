@@ -3,12 +3,14 @@ package status
 import (
 	"context"
 	"errors"
+	"io"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"numerous.com/cli/internal/app"
+	"numerous.com/cli/internal/test"
 )
 
 var errTest = errors.New("test error")
@@ -92,6 +94,28 @@ func TestStatus(t *testing.T) {
 		err := status(ctx, mockApps, input)
 
 		assert.ErrorIs(t, err, errTest)
+	})
+}
+
+func TestPrintWorkload(t *testing.T) {
+	workload := app.AppWorkload{OrganizationSlug: "test-org-slug", StartedAt: time.Now(), Status: "PENDING"}
+
+	t.Run("given status reason it prints the reason under the status", func(t *testing.T) {
+		w := workload
+		w.StatusReason = ref("waiting for capacity")
+
+		stdoutR := test.RunWithPatchedStdout(t, func() { printWorkload(w) })
+
+		out, _ := io.ReadAll(stdoutR)
+		assert.Contains(t, string(out), "  Status: PENDING\n  Reason: waiting for capacity\n  Started at: ")
+	})
+
+	t.Run("given no status reason it prints no reason line", func(t *testing.T) {
+		stdoutR := test.RunWithPatchedStdout(t, func() { printWorkload(workload) })
+
+		out, _ := io.ReadAll(stdoutR)
+		assert.Contains(t, string(out), "  Status: PENDING\n  Started at: ")
+		assert.NotContains(t, string(out), "Reason:")
 	})
 }
 
