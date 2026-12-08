@@ -9,13 +9,6 @@ In the repository [found here](https://github.com/numerous-com/deploy-app-with-g
 we have set up the example that we will go through in this tutorial. You can use
 it as a reference for your own repository.
 
-!!! tip "Building a Docker image in CI?"
-    If your workflow already builds and pushes a Docker image to a registry such
-    as GHCR or Docker Hub, see
-    [Deploying a prebuilt Docker image](prebuilt-images.md#deploying-from-github-actions)
-    for a workflow that deploys the prebuilt image directly without rebuilding
-    on Numerous.
-
 ## Clone the repository to your machine
 
 This tutorial assumes that you have a repository set up on GitHub. To start, we can
@@ -127,3 +120,8 @@ should then start a workflow for your repository!
 
 When the workflow has completed, the app should be deployed to the specified
 organization and app slug.
+
+If your workflow already builds and pushes a Docker image to an external
+registry, see
+[Deploying a prebuilt Docker image](prebuilt-images.md#deploying-from-github-actions)
+for an example that deploys the prebuilt image directly.

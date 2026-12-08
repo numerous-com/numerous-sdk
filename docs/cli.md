@@ -42,14 +42,11 @@ directory. Specifically, it creates a file, `numerous.toml`, which contains the
 app configuration.
 
 When you run the command, a wizard will help you fill in your app's name, a
-description, and the app engine you are using (Python library, `Dockerfile`, or
-a prebuilt Docker image).
+description, and the app engine you are using.
 
-For Python apps, it also specifies the app entrypoint (your Python file), and
-your `requirements.txt`. For Docker apps, you can either point to a `Dockerfile`
-or configure a prebuilt image from an external registry (with optional private
-registry credentials). Our server uses this information later when your app is
-deployed.
+It also specifies the app entrypoint (your Python file), and your
+`requirements.txt`. Our server uses this information later when your app is
+being built.
 
 .. note::
 It is important that you are in the right directory when you call `numerous
@@ -339,45 +336,8 @@ context="."
 ```
 
 See the [documentation of Dockerfile](https://www.numerous.com/docs/app-overview/app-engines/dockerfile) for more
-information.
-
-#### Deploying a prebuilt Docker image
-
-If you already build your image in CI or another pipeline, set `image` in the
-`[docker]` section instead of `dockerfile` and `context`. For private
-registries, add `[docker.registry]` with `username` and `token_env` (the name of
-a secret variable defined in `.env`):
-
-```toml
-name = "Prebuilt Image App Example"
-description = "An app deployed from an external container registry."
-port = 8080
-cover_image = "app_cover.jpg"
-exclude = ["*venv", "venv*", ".git", ".env"]
-
-[docker]
-image = "ghcr.io/acme/my-app:1.4.2"
-
-[docker.registry]
-username = "acme-bot"
-token_env = "GHCR_TOKEN"
-```
-
-You can also initialize a prebuilt image app with `numerous init`:
-
-```bash
-numerous init \
-  --name "Prebuilt Image App Example" \
-  --docker-image "ghcr.io/acme/my-app:1.4.2" \
-  --docker-port 8080 \
-  --docker-registry-username "acme-bot" \
-  --docker-registry-token-env "GHCR_TOKEN"
-```
-
-When `[docker.registry]` is configured, `numerous deploy` checks that the
-`token_env` secret is present in `.env` before uploading. See
-[Deploying a prebuilt Docker image](prebuilt-images.md) for the complete setup
-guide, registry tips, and GitHub Actions workflow.
+information. If you already build your image externally (for example, in CI),
+see [Deploying a prebuilt Docker image](prebuilt-images.md).
 
 #### Default deployment configuration
 
@@ -421,14 +381,11 @@ directory. Specifically, it creates a file, `numerous.toml`, which contains the
 app configuration.
 
 When you run the command, a wizard will help you fill in your app's name, a
-description, and the app engine you are using (Python library, `Dockerfile`, or
-a prebuilt Docker image).
+description, and the app engine you are using.
 
-For Python apps, it also specifies the app entrypoint (your Python file), and
-your `requirements.txt`. For Docker apps, you can either point to a `Dockerfile`
-or configure a prebuilt image from an external registry (with optional private
-registry credentials). Our server uses this information later when your app is
-deployed.
+It also specifies the app entrypoint (your Python file), and your
+`requirements.txt`. Our server uses this information later when your app is
+being built.
 
 .. note::
 It is important that you are in the right directory when you call `numerous

@@ -20,8 +20,8 @@ nav:
       - Using the SDK locally: using_the_sdk_locally.md
       - Enabling/Setting up API access: api.md
       - Exposing an MCP server: mcp.md
-      - Deploying a prebuilt Docker image: prebuilt-images.md
       - Deploying your app with GitHub Actions: github-actions.md
+      - Deploying a prebuilt Docker image: prebuilt-images.md
   - Tutorials:
       - Python App + Julia Simulation Task: tutorials/python_app_julia_task.md
   - API reference: reference/
