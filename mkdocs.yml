@@ -19,7 +19,7 @@ nav:
       - Julia SDK (Numerous.jl): julia.md
       - Using the SDK locally: using_the_sdk_locally.md
       - Enabling/Setting up API access: api.md
-      - Exposing an MCP server: mcp.md
+      - MCP & Live Agent UI Integration: mcp.md
       - Deploying your app with GitHub Actions: github-actions.md
       - Deploying a prebuilt Docker image: prebuilt-images.md
   - Tutorials:
