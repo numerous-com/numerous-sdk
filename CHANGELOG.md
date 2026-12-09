@@ -1,6 +1,21 @@
 # CHANGELOG
 
 
+## v0.53.0 (2026-12-09)
+
+### Feature
+
+* feat(cli, docs): support and document prebuilt Docker images (#95) ([`1ff0b61`](https://github.com/numerous-com/numerous-sdk/commit/1ff0b612c7734676fbd310f7079be8ee72d20c8e))
+
+
+* feat(cli): show why a deploy or workload failed to start (#94) ([`64ab0df`](https://github.com/numerous-com/numerous-sdk/commit/64ab0dfc48ce40c1348dce0409ca82293eb37d55))
+
+
+* feat(polyglot): add Numerous.jl SDK, shared conformance contract, docs &amp; Python+Julia tutorial (#91) ([`f5e3162`](https://github.com/numerous-com/numerous-sdk/commit/f5e3162efd6e6d9f082d7bfc3b9bb91f0a6abd35))
+
+
+
+
 ## v0.52.0 (2026-12-04)
 
 ### Feature
