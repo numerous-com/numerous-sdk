@@ -26,6 +26,13 @@ Before deploying a prebuilt image, make sure it meets these requirements:
 
 ## Initialize a prebuilt image app
 
+!!! note "CLI version requirement"
+    The **Prebuilt Docker image** wizard option and the `--docker-image` /
+    `--docker-registry-*` flags require Numerous CLI `v0.53.0` or newer. If you
+    are on an older CLI (such as `v0.52.0`), see
+    [Configure `numerous.toml`](#configure-numeroustoml) to add the `[docker]`
+    section manually.
+
 ### Interactive wizard
 
 Run `numerous init` in your app directory and choose **Prebuilt Docker image**
@@ -152,9 +159,18 @@ progress):
 numerous deploy -v
 ```
 
-Before registering a version or uploading files, the CLI validates your
-`[docker]` configuration and checks that the `token_env` variable referenced in
-`[docker.registry]` is set and non-empty in `.env`.
+On Numerous CLI `v0.53.0` or newer, before registering a version or uploading
+files, the CLI validates your `[docker]` configuration and checks that the
+`token_env` variable referenced in `[docker.registry]` is set and non-empty in
+`.env`.
+
+!!! note "Keep the uploaded app folder small"
+    `numerous deploy` still archives and uploads the app folder (minus patterns
+    listed in `exclude`), even when using a prebuilt image. To avoid uploading
+    source code or large build inputs, keep `numerous.toml` and your cover image
+    in their own folder (for example, `deploy/`) and deploy that folder
+    (`numerous deploy ./deploy`), or add the source tree to `exclude` in
+    `numerous.toml`.
 
 To roll out a new build:
 
@@ -193,6 +209,9 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Set lowercase image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
       - name: Build and push image (linux/amd64)
         id: build
         uses: docker/build-push-action@v6
@@ -200,7 +219,7 @@ jobs:
           context: .
           platforms: linux/amd64
           push: true
-          tags: ghcr.io/${{ github.repository }}:${{ github.sha }}
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
 
       - uses: actions/setup-python@v5
         with:
@@ -211,7 +230,7 @@ jobs:
 
       - name: Pin image digest and write .env for private pull
         env:
-          IMAGE_REF: ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
+          IMAGE_REF: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
           GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
         run: |
           python - <<'PY'
@@ -243,6 +262,13 @@ jobs:
             --version "${{ github.sha }}" \
             --verbose
 ```
+
+!!! note "Avoid uploading the source tree on prebuilt deploys"
+    The workflow above runs `numerous deploy` from the repository root, which
+    uploads everything not listed in `exclude`. For repositories with large
+    source trees or build inputs, keep `numerous.toml` and the cover image in a
+    dedicated folder (such as `deploy/`) and pass that path to `numerous deploy`,
+    or add the source tree to `exclude` in `numerous.toml`.
 
 !!! tip "Use a dedicated read-only token for private GHCR packages"
     In the example above, `secrets.GITHUB_TOKEN` is used only during the build

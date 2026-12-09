@@ -156,4 +156,29 @@ func TestInitialize(t *testing.T) {
 
 		assert.ErrorIs(t, err, manifest.ErrDockerRegistryWithoutImage)
 	})
+
+	t.Run("treats whitespace-only docker-image flag as unset", func(t *testing.T) {
+		appdir := t.TempDir()
+
+		_, err := Initialize(wizard.StubAsker{}, InitializeParams{
+			AppDir:      appdir,
+			Name:        appName,
+			DockerImage: "   ",
+			DockerPort:  8080,
+		})
+
+		assert.Error(t, err)
+		assert.NoFileExists(t, filepath.Join(appdir, "numerous.toml"))
+
+		_, err = Initialize(wizard.StubAsker{}, InitializeParams{
+			AppDir:                 appdir,
+			Name:                   appName,
+			DockerImage:            "   ",
+			DockerRegistryUsername: "acme-bot",
+			DockerPort:             8080,
+		})
+
+		assert.ErrorIs(t, err, manifest.ErrDockerRegistryWithoutImage)
+		assert.NoFileExists(t, filepath.Join(appdir, "numerous.toml"))
+	})
 }

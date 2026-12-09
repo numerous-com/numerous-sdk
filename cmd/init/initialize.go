@@ -2,6 +2,7 @@ package init
 
 import (
 	"errors"
+	"strings"
 
 	"numerous.com/cli/internal/manifest"
 	"numerous.com/cli/internal/output"
@@ -36,6 +37,10 @@ func Initialize(asker wizard.Asker, params InitializeParams) (*manifest.Manifest
 
 		return nil, ErrAppAlreadyInitialized
 	}
+
+	params.DockerImage = strings.TrimSpace(params.DockerImage)
+	params.DockerRegistryUsername = strings.TrimSpace(params.DockerRegistryUsername)
+	params.DockerRegistryTokenEnv = strings.TrimSpace(params.DockerRegistryTokenEnv)
 
 	if params.DockerImage != "" && (params.Dockerfile != "" || params.DockerContext != "") {
 		output.PrintError("Invalid Docker options", "%s", manifest.ErrDockerImageWithDockerfile.Error())
