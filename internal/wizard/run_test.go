@@ -163,6 +163,104 @@ func TestRun(t *testing.T) {
 					Docker: &manifest.Docker{Dockerfile: "Dockerfile from input", Context: "Docker context from input"},
 				},
 			},
+			{
+				name: "public prebuilt docker image from questions",
+				stubAsker: StubAsker{
+					UseFolderQuestion(path): true,
+					"Name":                  "Prebuilt App",
+					"Description":           "Prebuilt description",
+					"LibraryName":           dockerImageLibraryName,
+					"Image":                 "ghcr.io/acme/my-app:1.4.2",
+					"Port":                  "8080",
+					PrivateRegistryQuestion: false,
+				},
+				expected: manifest.Manifest{
+					App:    manifest.App{Name: "Prebuilt App", Description: "Prebuilt description", CoverImage: expectedCover, Exclude: expectedExclude, Port: 8080},
+					Docker: &manifest.Docker{Image: "ghcr.io/acme/my-app:1.4.2"},
+				},
+			},
+			{
+				name: "private prebuilt docker image from questions",
+				stubAsker: StubAsker{
+					UseFolderQuestion(path): true,
+					"Name":                  "Private Prebuilt App",
+					"Description":           "Private description",
+					"LibraryName":           dockerImageLibraryName,
+					"Image":                 "ghcr.io/acme/private-app:2.0.0",
+					"Port":                  "8080",
+					PrivateRegistryQuestion: true,
+					"RegistryUsername":      "acme-bot",
+					"RegistryTokenEnv":      "GHCR_TOKEN",
+				},
+				expected: manifest.Manifest{
+					App: manifest.App{Name: "Private Prebuilt App", Description: "Private description", CoverImage: expectedCover, Exclude: expectedExclude, Port: 8080},
+					Docker: &manifest.Docker{
+						Image: "ghcr.io/acme/private-app:2.0.0",
+						Registry: &manifest.Registry{
+							Username: "acme-bot",
+							TokenEnv: "GHCR_TOKEN",
+						},
+					},
+				},
+			},
+			{
+				name: "public prebuilt docker image fully from input skips wizard",
+				params: RunWizardParams{
+					App:    AppAnswers{Name: "Prebuilt App", Description: "Prebuilt description", LibraryKey: manifest.DockerImageLibraryKey},
+					Docker: DockerAnswers{Image: "ghcr.io/acme/my-app:1.4.2", Port: 8080},
+				},
+				expected: manifest.Manifest{
+					App:    manifest.App{Name: "Prebuilt App", Description: "Prebuilt description", CoverImage: expectedCover, Exclude: expectedExclude, Port: 8080},
+					Docker: &manifest.Docker{Image: "ghcr.io/acme/my-app:1.4.2"},
+				},
+			},
+			{
+				name: "private prebuilt docker image fully from input skips wizard",
+				params: RunWizardParams{
+					App: AppAnswers{Name: "Private App", Description: "Private description", LibraryKey: manifest.DockerImageLibraryKey},
+					Docker: DockerAnswers{
+						Image:            "ghcr.io/acme/private-app:1.4.2",
+						RegistryUsername: "acme-bot",
+						RegistryTokenEnv: "GHCR_TOKEN",
+						Port:             8080,
+					},
+				},
+				expected: manifest.Manifest{
+					App: manifest.App{Name: "Private App", Description: "Private description", CoverImage: expectedCover, Exclude: expectedExclude, Port: 8080},
+					Docker: &manifest.Docker{
+						Image: "ghcr.io/acme/private-app:1.4.2",
+						Registry: &manifest.Registry{
+							Username: "acme-bot",
+							TokenEnv: "GHCR_TOKEN",
+						},
+					},
+				},
+			},
+			{
+				name: "private prebuilt docker image with only username asks for token_env",
+				stubAsker: StubAsker{
+					UseFolderQuestion(path): true,
+					"RegistryTokenEnv":      "GHCR_TOKEN",
+				},
+				params: RunWizardParams{
+					App: AppAnswers{Name: "Private App", Description: "Private description", LibraryKey: manifest.DockerImageLibraryKey},
+					Docker: DockerAnswers{
+						Image:            "ghcr.io/acme/private-app:1.4.2",
+						RegistryUsername: "acme-bot",
+						Port:             8080,
+					},
+				},
+				expected: manifest.Manifest{
+					App: manifest.App{Name: "Private App", Description: "Private description", CoverImage: expectedCover, Exclude: expectedExclude, Port: 8080},
+					Docker: &manifest.Docker{
+						Image: "ghcr.io/acme/private-app:1.4.2",
+						Registry: &manifest.Registry{
+							Username: "acme-bot",
+							TokenEnv: "GHCR_TOKEN",
+						},
+					},
+				},
+			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				tc.params.AppDir = path
@@ -188,6 +286,10 @@ func TestRun(t *testing.T) {
 			{questionToInterrupt: "RequirementsFile", libraryName: "Streamlit"},
 			{questionToInterrupt: "Dockerfile", libraryName: "Dockerfile"},
 			{questionToInterrupt: "Context", libraryName: "Dockerfile"},
+			{questionToInterrupt: "Image", libraryName: dockerImageLibraryName},
+			{questionToInterrupt: PrivateRegistryQuestion, libraryName: dockerImageLibraryName},
+			{questionToInterrupt: "RegistryUsername", libraryName: dockerImageLibraryName},
+			{questionToInterrupt: "RegistryTokenEnv", libraryName: dockerImageLibraryName},
 			{questionToInterrupt: UseFolderQuestion(path)},
 		} {
 			t.Run(tc.questionToInterrupt, func(t *testing.T) {
@@ -200,6 +302,11 @@ func TestRun(t *testing.T) {
 					"RequirementsFile":      "requirements.txt",
 					"Dockerfile":            "Dockerfile",
 					"Context":               "Docker context",
+					"Image":                 "ghcr.io/acme/my-app:1.0.0",
+					"Port":                  "8080",
+					PrivateRegistryQuestion: true,
+					"RegistryUsername":      "acme-bot",
+					"RegistryTokenEnv":      "GHCR_TOKEN",
 				}
 				// override answer of question to interrupt with interrupt error
 				stubAsker[tc.questionToInterrupt] = terminal.InterruptErr

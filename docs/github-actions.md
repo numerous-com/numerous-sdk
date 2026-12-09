@@ -120,3 +120,8 @@ should then start a workflow for your repository!
 
 When the workflow has completed, the app should be deployed to the specified
 organization and app slug.
+
+If your workflow already builds and pushes a Docker image to an external
+registry, see
+[Deploying a prebuilt Docker image](prebuilt-images.md#deploying-from-github-actions)
+for an example that deploys the prebuilt image directly.

@@ -14,11 +14,15 @@ func questionsNeeded(params RunWizardParams) bool {
 		return true
 	}
 
-	if params.Python.Library.Key != "" && params.Python.Library.Key != manifest.DockerfileLibraryKey && params.Python.AppFile != "" && params.Python.RequirementsFile != "" {
+	if params.Python.Library.Key != "" && params.Python.Library.Key != manifest.DockerfileLibraryKey && params.Python.Library.Key != manifest.DockerImageLibraryKey && params.Python.AppFile != "" && params.Python.RequirementsFile != "" {
 		return false
 	}
 
 	if params.App.LibraryKey == manifest.DockerfileLibraryKey && params.Docker.Dockerfile != "" && params.Docker.Context != "" && params.Docker.Port != 0 {
+		return false
+	}
+
+	if params.App.LibraryKey == manifest.DockerImageLibraryKey && params.Docker.Image != "" && params.Docker.Port != 0 && (params.Docker.RegistryUsername == "") == (params.Docker.RegistryTokenEnv == "") {
 		return false
 	}
 
@@ -70,14 +74,22 @@ func Run(asker Asker, params RunWizardParams) (*manifest.Manifest, error) {
 	m := manifest.Manifest{}
 
 	var port uint
-	if appAnswers.LibraryName == dockerfileLibraryName || appAnswers.LibraryKey == manifest.DockerfileLibraryKey {
+	switch {
+	case appAnswers.LibraryName == dockerImageLibraryName || appAnswers.LibraryKey == manifest.DockerImageLibraryKey:
+		dockerAnswers, err := dockerImageWizard(asker, params.Docker)
+		if err != nil {
+			return nil, err
+		}
+		m.Docker = dockerAnswers.ToManifest()
+		port = uint(dockerAnswers.Port)
+	case appAnswers.LibraryName == dockerfileLibraryName || appAnswers.LibraryKey == manifest.DockerfileLibraryKey:
 		dockerAnswers, err := dockerWizard(asker, params.Docker)
 		if err != nil {
 			return nil, err
 		}
 		m.Docker = dockerAnswers.ToManifest()
 		port = uint(dockerAnswers.Port)
-	} else {
+	default:
 		pythonAnswers, err := pythonWizard(asker, appAnswers.LibraryName, params.Python)
 		if err != nil {
 			return nil, err

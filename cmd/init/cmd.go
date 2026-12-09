@@ -26,15 +26,18 @@ var Cmd = &cobra.Command{
 }
 
 var cmdArgs struct {
-	name                 string
-	description          string
-	libraryKey           string
-	appFilePath          string
-	requirementsFilePath string
-	dockerfilePath       string
-	dockerContextPath    string
-	dockerPort           uint
-	appDir               string
+	name                   string
+	description            string
+	libraryKey             string
+	appFilePath            string
+	requirementsFilePath   string
+	dockerfilePath         string
+	dockerContextPath      string
+	dockerImage            string
+	dockerRegistryUsername string
+	dockerRegistryTokenEnv string
+	dockerPort             uint
+	appDir                 string
 }
 
 var (
@@ -49,29 +52,32 @@ func run(cmd *cobra.Command, args []string) error {
 	}
 
 	params := InitializeParams{
-		AppDir:           absAppDir,
-		Name:             cmdArgs.name,
-		Desc:             cmdArgs.description,
-		LibraryKey:       cmdArgs.libraryKey,
-		AppFile:          cmdArgs.appFilePath,
-		RequirementsFile: cmdArgs.requirementsFilePath,
-		Dockerfile:       cmdArgs.dockerfilePath,
-		DockerContext:    cmdArgs.dockerContextPath,
-		DockerPort:       int(cmdArgs.dockerPort),
+		AppDir:                 absAppDir,
+		Name:                   cmdArgs.name,
+		Desc:                   cmdArgs.description,
+		LibraryKey:             cmdArgs.libraryKey,
+		AppFile:                cmdArgs.appFilePath,
+		RequirementsFile:       cmdArgs.requirementsFilePath,
+		Dockerfile:             cmdArgs.dockerfilePath,
+		DockerContext:          cmdArgs.dockerContextPath,
+		DockerImage:            cmdArgs.dockerImage,
+		DockerRegistryUsername: cmdArgs.dockerRegistryUsername,
+		DockerRegistryTokenEnv: cmdArgs.dockerRegistryTokenEnv,
+		DockerPort:             int(cmdArgs.dockerPort),
 	}
-	_, err = Initialize(&wizard.SurveyAsker{}, params)
+	m, err := Initialize(&wizard.SurveyAsker{}, params)
 	if errors.Is(err, wizard.ErrStopInit) {
 		return nil
 	} else if err != nil {
 		return errorhandling.ErrAlreadyPrinted
 	}
 
-	printSuccess()
+	printSuccess(m)
 
 	return nil
 }
 
-func printSuccess() {
+func printSuccess(m *manifest.Manifest) {
 	fmt.Printf(
 		`
 The app has been initialized! 🎉
@@ -88,6 +94,14 @@ Next steps:
 		output.Highlight("numerous organization"),
 		output.Highlight("numerous deploy"),
 	)
+
+	if m != nil && m.Docker != nil && m.Docker.Registry != nil {
+		fmt.Printf(
+			"\nBefore deploying, add %s to your %s file so Numerous can pull your private image.\n",
+			output.Highlight(m.Docker.Registry.TokenEnv+"=<your-registry-token>"),
+			output.Highlight(manifest.EnvFileName),
+		)
+	}
 }
 
 func init() {
@@ -100,5 +114,8 @@ func init() {
 
 	Cmd.Flags().StringVar(&cmdArgs.dockerfilePath, "dockerfile", "", "Path to the Dockerfile for the app")
 	Cmd.Flags().StringVar(&cmdArgs.dockerContextPath, "docker-context", "", "Path used as the context for building the app Dockerfile")
-	Cmd.Flags().UintVar(&cmdArgs.dockerPort, "docker-port", 0, "The port exposed in the Dockerfile")
+	Cmd.Flags().StringVar(&cmdArgs.dockerImage, "docker-image", "", "Prebuilt Docker image reference for the app (e.g. ghcr.io/acme/my-app:1.0.0)")
+	Cmd.Flags().StringVar(&cmdArgs.dockerRegistryUsername, "docker-registry-username", "", "Username for pulling a private prebuilt Docker image")
+	Cmd.Flags().StringVar(&cmdArgs.dockerRegistryTokenEnv, "docker-registry-token-env", "", "Name of the .env secret variable holding the token for pulling a private prebuilt Docker image")
+	Cmd.Flags().UintVar(&cmdArgs.dockerPort, "docker-port", 0, "The port exposed by the Docker container")
 }

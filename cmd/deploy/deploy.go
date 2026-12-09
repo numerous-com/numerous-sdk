@@ -24,8 +24,9 @@ import (
 const maxUploadBytes int64 = 5368709120
 
 var (
-	errArchiveTooLarge   = fmt.Errorf("archive exceeds maximum size %d bytes", maxUploadBytes)
-	errAppDirOutOfBounds = errors.New("app directory out of bounds of project directory")
+	errArchiveTooLarge            = fmt.Errorf("archive exceeds maximum size %d bytes", maxUploadBytes)
+	errAppDirOutOfBounds          = errors.New("app directory out of bounds of project directory")
+	errMissingRegistryTokenSecret = errors.New("registry token secret is missing from .env")
 )
 
 type deployBuildError struct {
@@ -185,6 +186,35 @@ func loadAppConfiguration(input deployInput) (*manifest.Manifest, map[string]str
 	}
 
 	secrets := loadSecretsFromEnv(input.appDir)
+
+	if err := m.ValidateDocker(); err != nil {
+		task.Error()
+		output.PrintError("Invalid [docker] configuration in %s", "%s", manifest.ManifestFileName, err.Error())
+
+		return nil, nil, err
+	}
+
+	if m.Docker.IsPrebuilt() && m.Docker.Registry != nil {
+		tokenEnv := m.Docker.Registry.TokenEnv
+		if val, ok := secrets[tokenEnv]; !ok || val == "" {
+			envPath := filepath.Join(input.appDir, manifest.EnvFileName)
+			task.Error()
+			output.PrintError(
+				"Missing registry token secret %q",
+				"The [docker.registry] configuration in %s references token_env = %q, "+
+					"but it is not set in %s.\n\n"+
+					"Add %s=<your-registry-token> to %s and try deploying again.",
+				tokenEnv,
+				manifest.ManifestFileName,
+				tokenEnv,
+				envPath,
+				tokenEnv,
+				envPath,
+			)
+
+			return nil, nil, errMissingRegistryTokenSecret
+		}
+	}
 
 	// for validation
 	ai, err := appident.GetAppIdentifier(input.appDir, m, input.orgSlug, input.appSlug)

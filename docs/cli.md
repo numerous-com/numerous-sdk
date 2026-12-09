@@ -336,7 +336,8 @@ context="."
 ```
 
 See the [documentation of Dockerfile](https://www.numerous.com/docs/app-overview/app-engines/dockerfile) for more
-information.
+information. If you already build your image externally (for example, in CI),
+see [Deploying a prebuilt Docker image](prebuilt-images.md).
 
 #### Default deployment configuration
 
