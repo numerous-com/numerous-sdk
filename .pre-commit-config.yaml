@@ -24,28 +24,31 @@ repos:
           - "marimo==0.8.14"
   - repo: local
     hooks:
+      - id: conformance-schema-parity
+        name: conformance schema & cross-SDK parity
+        language: system
+        stages: [pre-commit, pre-push]
+        files: ^(shared/schema\.gql|python/queries\.gql|julia/src/queries\.jl|conformance/)
+        entry: go test -tags conformance ./conformance/...
+        pass_filenames: false
       - id: pytest-check
         stages: [pre-push]
-        types: [python]
+        files: ^python/
         name: pytest-check
         entry: python -m pytest -v python/tests/
         language: system
         pass_filenames: false
-        always_run: true
-  - repo: local
-    hooks:
       - id: golangci-lint
         name: golangci-lint
         language: system
         stages: [pre-commit, pre-push]
-        types: [go]
-        entry: bash -c 'golangci-lint run --allow-parallel-runners'
-  - repo: local
-    hooks:
+        files: \.go$
+        pass_filenames: false
+        entry: bash -c 'make version && golangci-lint fmt --diff && golangci-lint run --allow-parallel-runners'
       - id: go-test
         stages: [pre-push]
+        files: (\.go$|^go\.(mod|sum)$)
         name: go test
         entry: make cli-test
         language: system
         pass_filenames: false
-        always_run: true
