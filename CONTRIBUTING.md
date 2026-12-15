@@ -45,3 +45,14 @@ points:
  * Make sure the pull request branch is rebased on top of `main`.
  * Even within your pull request branch, try to ensure that linters and tests
    pass locally, before pushing.
+
+### Release notes
+
+Releases are cut from `main` via `python-semantic-release` (`.github/workflows/release.yml`),
+which generates both `CHANGELOG.md` and the GitHub Release notes from Conventional Commit
+messages. For user-facing PRs (`feat:` / `fix:`):
+
+ * Fill out the **Release Note** section of the PR template with concise, user-facing bullets.
+ * Copy those bullets into the squash-merge commit body when merging to `main` so
+   `CHANGELOG.md` and GitHub Releases explain the user impact rather than showing only a
+   one-line commit subject.
