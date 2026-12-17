@@ -98,6 +98,16 @@ from .collection_file_delete import (
     CollectionFileDeleteCollectionFileDeleteCollectionFile,
     CollectionFileDeleteCollectionFileDeleteCollectionFileNotFound,
 )
+from .collection_file_download_url import (
+    CollectionFileDownloadURL,
+    CollectionFileDownloadURLCollectionFileCollectionFile,
+    CollectionFileDownloadURLCollectionFileCollectionFileNotFound,
+)
+from .collection_file_metadata import (
+    CollectionFileMetadata,
+    CollectionFileMetadataCollectionFileCollectionFile,
+    CollectionFileMetadataCollectionFileCollectionFileNotFound,
+)
 from .collection_file_tag_add import (
     CollectionFileTagAdd,
     CollectionFileTagAddCollectionFileTagAddCollectionFile,
@@ -322,6 +332,12 @@ __all__ = [
     "CollectionFileDelete",
     "CollectionFileDeleteCollectionFileDeleteCollectionFile",
     "CollectionFileDeleteCollectionFileDeleteCollectionFileNotFound",
+    "CollectionFileDownloadURL",
+    "CollectionFileDownloadURLCollectionFileCollectionFile",
+    "CollectionFileDownloadURLCollectionFileCollectionFileNotFound",
+    "CollectionFileMetadata",
+    "CollectionFileMetadataCollectionFileCollectionFile",
+    "CollectionFileMetadataCollectionFileCollectionFileNotFound",
     "CollectionFileNotFound",
     "CollectionFileReference",
     "CollectionFileReferenceTags",

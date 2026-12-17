@@ -409,6 +409,35 @@ query CollectionFile($id: ID!) {
   }
 }
 
+query CollectionFileMetadata($id: ID!) {
+  collectionFile(id: $id) {
+    __typename
+    ... on CollectionFile {
+      id
+      key
+      sizeBytes
+      etag
+      downloadURL
+    }
+    ... on CollectionFileNotFound {
+      ...CollectionFileNotFound
+    }
+  }
+}
+
+query CollectionFileDownloadURL($id: ID!, $downloadFilename: String) {
+  collectionFile(id: $id) {
+    __typename
+    ... on CollectionFile {
+      id
+      downloadURL(downloadFilename: $downloadFilename)
+    }
+    ... on CollectionFileNotFound {
+      ...CollectionFileNotFound
+    }
+  }
+}
+
 ###############################################################################
 ## End of Files
 ###############################################################################

@@ -2,12 +2,18 @@ from __future__ import annotations
 
 import io
 from typing import TYPE_CHECKING
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
 
 from numerous._client.fs_client import FileSystemClient
-from numerous.collections import CollectionReference
+from numerous._client.graphql.client import Client as GQLClient
+from numerous._client.graphql.collection_file_download_url import (
+    CollectionFileDownloadURL,
+)
+from numerous._client.graphql.collection_file_metadata import CollectionFileMetadata
+from numerous._client.graphql_client import GraphQLClient
+from numerous.collections import CollectionReference, FileReference
 
 
 if TYPE_CHECKING:
@@ -17,6 +23,8 @@ EXPECTED_FIRST_POS = 4
 EXPECTED_CUR_POS = 6
 EXPECTED_END_POS = 15
 EXPECTED_BUF_LEN = 3
+EXPECTED_META_SIZE = 100
+EXPECTED_HTTP_GET_CALLS = 3
 PARQUET_ROW_GROUPS = 3
 PARQUET_ROWS_PER_GROUP = 2000
 MIN_PARQUET_RANGE_CALLS = 2
@@ -130,3 +138,80 @@ def test_range_file_with_pyarrow_parquet_column_and_row_group_pruning(
     )
     assert range_calls >= MIN_PARQUET_RANGE_CALLS
     assert bytes_read < len(parquet_bytes) / 4
+
+
+def test_graphql_client_metadata_download_filename_and_open_range() -> None:
+    gql = Mock(GQLClient)
+    gql.collection_file_metadata = AsyncMock(
+        return_value=CollectionFileMetadata.model_validate(
+            {
+                "collectionFile": {
+                    "__typename": "CollectionFile",
+                    "id": "file-1",
+                    "key": "runs/r1/results.parquet",
+                    "sizeBytes": EXPECTED_META_SIZE,
+                    "etag": "etag-abc123",
+                    "downloadURL": "https://s3.example/presigned-1",
+                }
+            }
+        )
+    )
+    gql.collection_file_download_url = AsyncMock(
+        return_value=CollectionFileDownloadURL.model_validate(
+            {
+                "collectionFile": {
+                    "__typename": "CollectionFile",
+                    "id": "file-1",
+                    "downloadURL": "https://s3.example/presigned-attachment",
+                }
+            }
+        )
+    )
+
+    client = GraphQLClient(gql, "org-1", "token")
+    f = FileReference(id="file-1", key="runs/r1/results.parquet", _client=client)
+
+    assert f.size_bytes == EXPECTED_META_SIZE
+    assert f.etag == "etag-abc123"
+
+    att_url = f.presigned_url(download_filename="scenario-1.parquet")
+    assert att_url == "https://s3.example/presigned-attachment"
+    gql.collection_file_download_url.assert_awaited_once()
+    assert (
+        gql.collection_file_download_url.call_args.kwargs["download_filename"]
+        == "scenario-1.parquet"
+    )
+
+    gql.collection_file_metadata.reset_mock()
+    refreshed_file_resp = MagicMock()
+    refreshed_file_resp.collection_file.download_url = "https://s3.example/presigned-2"
+    gql.collection_file = AsyncMock(return_value=refreshed_file_resp)
+
+    session_instance = MagicMock()
+    session_instance.get.side_effect = [
+        MagicMock(status_code=206, content=b"0123"),
+        MagicMock(status_code=403, content=b"expired"),
+        MagicMock(status_code=206, content=b"6789"),
+    ]
+
+    with (
+        patch(
+            "numerous._client.graphql_client.requests.Session",
+            return_value=session_instance,
+        ),
+        f.open_range() as rf,
+    ):
+        assert rf.read(EXPECTED_FIRST_POS) == b"0123"
+        rf.seek(EXPECTED_CUR_POS)
+        assert rf.read(EXPECTED_FIRST_POS) == b"6789"
+
+    gql.collection_file_metadata.assert_awaited_once()
+    gql.collection_file.assert_awaited_once()
+    assert session_instance.get.call_count == EXPECTED_HTTP_GET_CALLS
+    first_call = session_instance.get.call_args_list[0]
+    third_call = session_instance.get.call_args_list[2]
+    assert first_call.args[0] == "https://s3.example/presigned-1"
+    assert first_call.kwargs["headers"] == {"Range": "bytes=0-3"}
+    assert third_call.args[0] == "https://s3.example/presigned-2"
+    assert third_call.kwargs["headers"] == {"Range": "bytes=6-9"}
+    session_instance.close.assert_called_once()

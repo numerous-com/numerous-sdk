@@ -5,6 +5,7 @@ __all__ = [
     "CollectionReference",
     "DocumentReference",
     "FileReference",
+    "RangeFile",
     "bulk_download",
     "bulk_upload",
 ]
@@ -14,3 +15,4 @@ from .collection import collection
 from .collection_reference import CollectionReference
 from .document_reference import DocumentReference
 from .file_reference import FileReference
+from .range_file import RangeFile

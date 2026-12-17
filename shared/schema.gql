@@ -1663,7 +1663,10 @@ type CollectionFile {
   key: ID!
   tags: [Tag!]!
 
-  downloadURL: String # nullable because a file might not be uploaded already
+  sizeBytes: Int # nullable because a file might not be uploaded already
+  etag: String # nullable because a file might not be uploaded already
+
+  downloadURL(downloadFilename: String): String # nullable because a file might not be uploaded already
   uploadURL: String # data can be overwritten, null if an URL get server error
 }
 

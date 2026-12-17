@@ -37,6 +37,13 @@ class CollectionFileIdentifier:
     key: str
 
 
+@dataclass
+class CollectionFileMetadata:
+    size_bytes: int | None = None
+    etag: str | None = None
+    download_url: str | None = None
+
+
 class Client(Protocol):
     def collection_reference(
         self, collection_key: str, parent_collection_id: str | None = None
@@ -104,7 +111,11 @@ class Client(Protocol):
 
     def file_read_bytes(self, file_id: str) -> bytes: ...
 
-    def file_download_url(self, file_id: str) -> str | None: ...
+    def file_download_url(
+        self, file_id: str, download_filename: str | None = None
+    ) -> str | None: ...
+
+    def file_metadata(self, file_id: str) -> CollectionFileMetadata | None: ...
 
     def file_read_range(
         self, file_id: str, start: int, end: int | None = None

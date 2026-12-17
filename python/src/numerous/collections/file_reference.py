@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, BinaryIO
 
 from numerous.collections._client import Tag
+from numerous.collections.range_file import RangeFile
 
 
 if TYPE_CHECKING:
@@ -69,15 +70,48 @@ class FileReference:
         """
         return self._client.file_read_bytes(self.id)
 
-    def presigned_url(self) -> str | None:
+    @property
+    def size_bytes(self) -> int | None:
+        """
+        Return the uploaded object's size in bytes, or None if not uploaded.
+
+        Returns:
+            Size in bytes, or None if the file has no uploaded content.
+
+        """
+        meta = self._client.file_metadata(self.id)
+        return meta.size_bytes if meta is not None else None
+
+    @property
+    def etag(self) -> str | None:
+        """
+        Return the uploaded object's ETag, or None if not uploaded.
+
+        Returns:
+            Opaque ETag string, or None if the file has no uploaded content.
+
+        """
+        meta = self._client.file_metadata(self.id)
+        return meta.etag if meta is not None else None
+
+    def presigned_url(self, download_filename: str | None = None) -> str | None:
         """
         Return a presigned download URL for this file, or None if unavailable.
+
+        Args:
+            download_filename: Optional attachment filename to set via
+                ``Content-Disposition`` so browsers save direct downloads with a
+                clean name instead of the internal storage UUID.
 
         Returns:
             A presigned download URL (or file URI in local mode), or None.
 
         """
-        return self._client.file_download_url(self.id)
+        if download_filename is None:
+            return self._client.file_download_url(self.id)
+        return self._client.file_download_url(
+            self.id, download_filename=download_filename
+        )
 
     def read_range(self, start: int, end: int | None = None) -> bytes:
         """
@@ -92,6 +126,44 @@ class FileReference:
 
         """
         return self._client.file_read_range(self.id, start, end)
+
+    def open_range(self, *, size_bytes: int | None = None) -> RangeFile:
+        """
+        Open a seekable binary stream backed by HTTP ``Range`` reads.
+
+        Resolves ``size_bytes`` (and reuses a single presigned URL with HTTP
+        keep-alive when backed by the platform GraphQL client) so libraries like
+        ``pyarrow.parquet.ParquetFile`` and Zarr readers can read footers and
+        slices without issuing ``HEAD`` requests or downloading the whole file.
+
+        Args:
+            size_bytes: Optional known size in bytes to skip metadata lookup.
+
+        Returns:
+            A seekable ``RangeFile`` context manager.
+
+        """
+        etag: str | None = None
+        download_url: str | None = None
+        if size_bytes is None:
+            meta = self._client.file_metadata(self.id)
+            if meta is not None:
+                size_bytes = meta.size_bytes
+                etag = meta.etag
+                download_url = meta.download_url
+
+        reader_factory = getattr(self._client, "_create_range_reader", None)
+        if callable(reader_factory) and size_bytes is not None:
+            read_range_fn, close_fn = reader_factory(self.id, download_url)
+            return RangeFile(
+                self,
+                size_bytes=size_bytes,
+                etag=etag,
+                read_range_fn=read_range_fn,
+                close_fn=close_fn,
+            )
+
+        return RangeFile(self, size_bytes=size_bytes, etag=etag)
 
     def open(self) -> BinaryIO:
         """

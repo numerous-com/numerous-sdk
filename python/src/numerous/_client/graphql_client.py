@@ -33,6 +33,7 @@ from numerous._client.graphql.organization_by_id import (
 from numerous.collections._client import (
     CollectionDocumentIdentifier,
     CollectionFileIdentifier,
+    CollectionFileMetadata,
     CollectionIdentifier,
     Tag,
 )
@@ -65,6 +66,12 @@ from .graphql.collection_documents_with_tags import (
 from .graphql.collection_file import (
     CollectionFileCollectionFileCollectionFile,
     CollectionFileCollectionFileCollectionFileNotFound,
+)
+from .graphql.collection_file_download_url import (
+    CollectionFileDownloadURLCollectionFileCollectionFile,
+)
+from .graphql.collection_file_metadata import (
+    CollectionFileMetadataCollectionFileCollectionFile,
 )
 from .graphql.collection_files import (
     CollectionFilesCollectionCollection,
@@ -135,6 +142,7 @@ _DEFAULT_TASK_LOGS_LIMIT = 100
 _FILE_TRANSFER_RETRY_STATUSES_ = frozenset({429, 500, 502, 503, 504})
 _HTTP_OK = 200
 _HTTP_PARTIAL_CONTENT = 206
+_HTTP_FORBIDDEN = 403
 _HTTP_RANGE_NOT_SATISFIABLE = 416
 _DATETIME_ADAPTER: TypeAdapter[datetime] = TypeAdapter(datetime)
 
@@ -168,6 +176,58 @@ def _transfer_with_retries(
                 return response
         time.sleep(_FILE_TRANSFER_BACKOFF_SECONDS_ * 2**attempt)
     return send()
+
+
+def _validate_byte_range(start: int, end: int | None) -> None:
+    if start < 0:
+        msg = f"Range start must be >= 0, got {start}"
+        raise ValueError(msg)
+    if end is not None and end < start:
+        msg = f"Range end ({end}) must be >= start ({start})"
+        raise ValueError(msg)
+
+
+def _send_http_range(
+    getter: Callable[..., requests.Response],
+    url: str,
+    start: int,
+    end: int | None,
+) -> requests.Response:
+    range_header = f"bytes={start}-{end}" if end is not None else f"bytes={start}-"
+    return _transfer_with_retries(
+        lambda: getter(
+            url,
+            headers={"Range": range_header},
+            timeout=_FILE_TRANSFER_TIMEOUT_SECONDS_,
+        )
+    )
+
+
+def _decode_range_response(
+    response: requests.Response, start: int, end: int | None
+) -> bytes:
+    if response.status_code == _HTTP_RANGE_NOT_SATISFIABLE:
+        return b""
+    response.raise_for_status()
+    if response.status_code == _HTTP_PARTIAL_CONTENT:
+        return response.content
+    if response.status_code == _HTTP_OK:
+        return (
+            response.content[start : end + 1]
+            if end is not None
+            else response.content[start:]
+        )
+    return response.content
+
+
+def _fetch_http_range(
+    getter: Callable[..., requests.Response],
+    url: str,
+    start: int,
+    end: int | None,
+) -> bytes:
+    response = _send_http_range(getter, url, start, end)
+    return _decode_range_response(response, start, end)
 
 
 class GraphQLClient:
@@ -673,7 +733,24 @@ class GraphQLClient:
     def file_read_bytes(self, file_id: str) -> bytes:
         return self._file_download(file_id).content
 
-    def file_download_url(self, file_id: str) -> str | None:
+    def file_download_url(
+        self, file_id: str, download_filename: str | None = None
+    ) -> str | None:
+        if download_filename is not None:
+            file_with_url = self._loop.await_coro(
+                self._gql.collection_file_download_url(
+                    file_id,
+                    download_filename=download_filename,
+                    headers=self._headers,
+                )
+            ).collection_file
+            if isinstance(
+                file_with_url,
+                CollectionFileDownloadURLCollectionFileCollectionFile,
+            ):
+                return file_with_url.download_url
+            return None
+
         file = self._file_query(file_id)
         if file is None or isinstance(
             file, CollectionFileCollectionFileCollectionFileNotFound
@@ -681,41 +758,54 @@ class GraphQLClient:
             return None
         return file.download_url
 
+    def file_metadata(self, file_id: str) -> CollectionFileMetadata | None:
+        file = self._loop.await_coro(
+            self._gql.collection_file_metadata(file_id, headers=self._headers)
+        ).collection_file
+        if not isinstance(file, CollectionFileMetadataCollectionFileCollectionFile):
+            return None
+        return CollectionFileMetadata(
+            size_bytes=file.size_bytes,
+            etag=file.etag,
+            download_url=file.download_url,
+        )
+
     def file_read_range(
         self, file_id: str, start: int, end: int | None = None
     ) -> bytes:
-        if start < 0:
-            msg = f"Range start must be >= 0, got {start}"
-            raise ValueError(msg)
-        if end is not None and end < start:
-            msg = f"Range end ({end}) must be >= start ({start})"
-            raise ValueError(msg)
+        _validate_byte_range(start, end)
 
         url = self.file_download_url(file_id)
         if not url:
             msg = "No download URL for this file."
             raise ValueError(msg)
 
-        range_header = f"bytes={start}-{end}" if end is not None else f"bytes={start}-"
-        response = _transfer_with_retries(
-            lambda: requests.get(
-                url,
-                headers={"Range": range_header},
-                timeout=_FILE_TRANSFER_TIMEOUT_SECONDS_,
-            )
-        )
-        if response.status_code == _HTTP_RANGE_NOT_SATISFIABLE:
-            return b""
-        response.raise_for_status()
-        if response.status_code == _HTTP_PARTIAL_CONTENT:
-            return response.content
-        if response.status_code == _HTTP_OK:
-            return (
-                response.content[start : end + 1]
-                if end is not None
-                else response.content[start:]
-            )
-        return response.content
+        return _fetch_http_range(requests.get, url, start, end)
+
+    def _create_range_reader(
+        self, file_id: str, initial_url: str | None = None
+    ) -> tuple[Callable[[int, int | None], bytes], Callable[[], None]]:
+        session = requests.Session()
+        cached_url = initial_url
+
+        def _read(start: int, end: int | None = None) -> bytes:
+            nonlocal cached_url
+            _validate_byte_range(start, end)
+            if not cached_url:
+                cached_url = self.file_download_url(file_id)
+            if not cached_url:
+                msg = "No download URL for this file."
+                raise ValueError(msg)
+
+            response = _send_http_range(session.get, cached_url, start, end)
+            if response.status_code == _HTTP_FORBIDDEN:
+                refreshed = self.file_download_url(file_id)
+                if refreshed:
+                    cached_url = refreshed
+                    response = _send_http_range(session.get, cached_url, start, end)
+            return _decode_range_response(response, start, end)
+
+        return _read, session.close
 
     def file_open(self, file_id: str) -> BinaryIO:
         return io.BytesIO(self._file_download(file_id).content)
