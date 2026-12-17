@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, BinaryIO
 from urllib.parse import quote, unquote
@@ -181,12 +182,61 @@ class FileSystemFileMetadata:
         return matching_tag is not None
 
 
+def _project_dict(
+    data: dict[str, Any],
+    *,
+    fields: list[str] | None = None,
+    exclude_fields: list[str] | None = None,
+) -> dict[str, Any]:
+    if fields and exclude_fields:
+        msg = "fields and exclude_fields cannot both be specified."
+        raise ValueError(msg)
+    if fields:
+        return {k: data[k] for k in fields if k in data}
+    if exclude_fields:
+        excluded = set(exclude_fields)
+        return {k: v for k, v in data.items() if k not in excluded}
+    return data
+
+
+def _apply_merge_patch(target: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
+    result = dict(target)
+    for k, v in patch.items():
+        if v is None:
+            result.pop(k, None)
+        elif isinstance(v, dict):
+            existing = result.get(k)
+            base = existing if isinstance(existing, dict) else {}
+            result[k] = _apply_merge_patch(base, v)
+        else:
+            result[k] = v
+    return result
+
+
+def _parse_iso_dt(value: str | None, fallback_path: Path) -> datetime:
+    if isinstance(value, str):
+        try:
+            dt = datetime.fromisoformat(value)
+        except ValueError:
+            pass
+        else:
+            return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+    return datetime.fromtimestamp(fallback_path.stat().st_mtime, tz=timezone.utc)
+
+
 @dataclass
 class FileSystemCollectionDocument:
     data: dict[str, Any]
     tags: list[Tag]
+    created_at: str | None = None
+    updated_at: str | None = None
 
     def save(self, path: Path) -> None:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        if self.created_at is None:
+            self.created_at = now_iso
+        if self.updated_at is None:
+            self.updated_at = now_iso
         _atomic_write_text(path, json.dumps(asdict(self)))
 
     @staticmethod
@@ -211,9 +261,22 @@ class FileSystemCollectionDocument:
             msg = f"FileSystemCollection data must be a dict, found {tname}"
             raise TypeError(msg)
 
+        raw_created = file_content.get("created_at")
+        raw_updated = file_content.get("updated_at")
+        created_at = raw_created if isinstance(raw_created, str) else None
+        updated_at = raw_updated if isinstance(raw_updated, str) else None
+
         return FileSystemCollectionDocument(
-            data=data, tags=[_parse_tag(tag) for tag in tags]
+            data=data,
+            tags=[_parse_tag(tag) for tag in tags],
+            created_at=created_at,
+            updated_at=updated_at,
         )
+
+    def timestamps(self, path: Path) -> tuple[datetime, datetime]:
+        created = _parse_iso_dt(self.created_at, path)
+        updated = _parse_iso_dt(self.updated_at, path)
+        return created, updated
 
     def reference_tags(self) -> list[Tag]:
         return [Tag(key=tag.key, value=tag.value) for tag in self.tags]
@@ -393,7 +456,7 @@ class FileSystemClient:
 
         return sorted(collections, key=lambda c: c.id), False, ""
 
-    def collection_documents(
+    def collection_documents(  # noqa: PLR0913, C901, PLR0912
         self,
         collection_id: str,
         end_cursor: str,  # noqa: ARG002
@@ -401,10 +464,29 @@ class FileSystemClient:
         *,
         include_data: bool = False,
         include_tags: bool = False,
+        fields: list[str] | None = None,
+        exclude_fields: list[str] | None = None,
+        order_by: str | None = None,
+        keys: list[str] | None = None,
+        tags: list[Tag] | None = None,
+        page_size: int | None = None,  # noqa: ARG002
     ) -> tuple[list[CollectionDocumentIdentifier], bool, str]:
+        if fields and exclude_fields:
+            msg = "fields and exclude_fields cannot both be specified."
+            raise ValueError(msg)
+
         col_path = self._base_path / collection_id
         if not col_path.exists():
             return [], False, ""
+
+        required_tags: list[Tag] = []
+        if tag is not None:
+            required_tags.append(tag)
+        if tags:
+            required_tags.extend(tags)
+
+        keys_set = set(keys) if keys is not None else None
+        effective_include_data = include_data or bool(fields) or bool(exclude_fields)
 
         results: list[CollectionDocumentIdentifier] = []
         for doc_path in col_path.iterdir():
@@ -413,12 +495,14 @@ class FileSystemClient:
 
             doc = FileSystemCollectionDocument.load(doc_path)
 
-            if tag and not doc.tag_matches(tag):
-                # skips files that do not match tag input, if it is given
+            if required_tags and not all(doc.tag_matches(t) for t in required_tags):
                 continue
 
             raw_stem = doc_path.name.removesuffix(".doc.json")
             doc_key = _unescape(raw_stem)
+            if keys_set is not None and doc_key not in keys_set:
+                continue
+
             expected_stem = _escape(doc_key)
             resolved_path = doc_path
             if raw_stem != expected_stem:
@@ -428,16 +512,37 @@ class FileSystemClient:
                     resolved_path = migrated_path
                     raw_stem = expected_stem
             doc_id = str(resolved_path.relative_to(self._base_path).with_name(raw_stem))
+            created_at, updated_at = doc.timestamps(resolved_path)
+
+            encoded_data: str | None = None
+            if effective_include_data:
+                projected = _project_dict(
+                    doc.data, fields=fields, exclude_fields=exclude_fields
+                )
+                encoded_data = dict_to_base64(projected)
+
             results.append(
                 CollectionDocumentIdentifier(
                     id=doc_id,
                     key=doc_key,
-                    data=dict_to_base64(doc.data) if include_data else None,
+                    data=encoded_data,
                     tags=({t.key: t.value for t in doc.tags} if include_tags else None),
+                    created_at=created_at,
+                    updated_at=updated_at,
                 )
             )
 
-        return sorted(results, key=lambda d: d.id if d else ""), False, ""
+        epoch = datetime.fromtimestamp(0, tz=timezone.utc)
+        if order_by == "UPDATED_AT_DESC":
+            results.sort(key=lambda d: (d.updated_at or epoch, d.id), reverse=True)
+        elif order_by == "CREATED_AT_DESC":
+            results.sort(key=lambda d: (d.created_at or epoch, d.id), reverse=True)
+        elif order_by == "KEY_ASC":
+            results.sort(key=lambda d: (d.key, d.id))
+        else:
+            results.sort(key=lambda d: d.id)
+
+        return results, False, ""
 
     def collection_files(
         self,
@@ -496,16 +601,42 @@ class FileSystemClient:
         if not path.exists():
             return None
 
+        doc = FileSystemCollectionDocument.load(path)
+        created_at, updated_at = doc.timestamps(path)
         doc_id = str(Path(collection_id) / _escape(document_key))
-        return CollectionDocumentIdentifier(id=doc_id, key=document_key)
+        return CollectionDocumentIdentifier(
+            id=doc_id,
+            key=document_key,
+            created_at=created_at,
+            updated_at=updated_at,
+        )
 
-    def document_get(self, document_id: str) -> str | None:
+    def document_get(
+        self,
+        document_id: str,
+        *,
+        fields: list[str] | None = None,
+        exclude_fields: list[str] | None = None,
+    ) -> str | None:
         path = self._document_path_from_id(document_id)
         if not path.exists():
             return None
 
         doc = FileSystemCollectionDocument.load(path)
-        return dict_to_base64(doc.data)
+        projected = _project_dict(
+            doc.data, fields=fields, exclude_fields=exclude_fields
+        )
+        return dict_to_base64(projected)
+
+    def document_timestamps(
+        self, document_id: str
+    ) -> tuple[datetime | None, datetime | None] | None:
+        path = self._document_path_from_id(document_id)
+        if not path.exists():
+            return None
+
+        doc = FileSystemCollectionDocument.load(path)
+        return doc.timestamps(path)
 
     def document_exists(self, document_id: str) -> bool:
         return self._document_path_from_id(document_id).exists()
@@ -523,12 +654,48 @@ class FileSystemClient:
     ) -> None:
         path = self._resolve_document_path(collection_id, document_key)
         data = base64_to_dict(encoded_data)
+        now_iso = datetime.now(timezone.utc).isoformat()
         if path.exists():
             doc = FileSystemCollectionDocument.load(path)
+            created_at, _ = doc.timestamps(path)
             doc.data = data
+            doc.created_at = created_at.isoformat()
+            doc.updated_at = now_iso
         else:
-            doc = FileSystemCollectionDocument(data, [])
+            doc = FileSystemCollectionDocument(
+                data, [], created_at=now_iso, updated_at=now_iso
+            )
         doc.save(path)
+
+    def document_patch(
+        self, collection_id: str, document_key: str, patch_data: str
+    ) -> CollectionDocumentIdentifier | None:
+        path = self._resolve_document_path(collection_id, document_key)
+        patch = base64_to_dict(patch_data)
+        now = datetime.now(timezone.utc)
+        now_iso = now.isoformat()
+        if path.exists():
+            doc = FileSystemCollectionDocument.load(path)
+            created_at, _ = doc.timestamps(path)
+            doc.data = _apply_merge_patch(doc.data, patch)
+            doc.created_at = created_at.isoformat()
+            doc.updated_at = now_iso
+        else:
+            created_at = now
+            doc = FileSystemCollectionDocument(
+                _apply_merge_patch({}, patch),
+                [],
+                created_at=now_iso,
+                updated_at=now_iso,
+            )
+        doc.save(path)
+        doc_id = str(Path(collection_id) / _escape(document_key))
+        return CollectionDocumentIdentifier(
+            id=doc_id,
+            key=document_key,
+            created_at=created_at,
+            updated_at=now,
+        )
 
     def document_delete(self, document_id: str) -> None:
         doc_path = self._document_path_from_id(document_id)

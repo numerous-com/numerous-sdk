@@ -71,6 +71,13 @@ class ToolHashType(str, Enum):
     private = "private"
 
 
+class CollectionDocumentOrderBy(str, Enum):
+    ID_ASC = "ID_ASC"
+    UPDATED_AT_DESC = "UPDATED_AT_DESC"
+    CREATED_AT_DESC = "CREATED_AT_DESC"
+    KEY_ASC = "KEY_ASC"
+
+
 class PaymentAccountStatus(str, Enum):
     RESTRICTED = "RESTRICTED"
     VERIFIED = "VERIFIED"

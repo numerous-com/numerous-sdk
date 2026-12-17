@@ -1532,10 +1532,23 @@ type Collection {
   tags: [Tag!]!
 
   files(after: ID, first: Int, tag: TagInput): CollectionFileConnection!
-  documents(after: ID, first: Int, tag: TagInput): CollectionDocumentConnection!
+  documents(
+    after: ID
+    first: Int
+    tag: TagInput
+    tags: [TagInput!]
+    keys: [ID!]
+    orderBy: CollectionDocumentOrderBy
+    fields: [String!]
+    excludeFields: [String!]
+  ): CollectionDocumentConnection!
   collections(after: ID, first: Int, tag: TagInput): CollectionConnection!
 
-  document(key: ID!): CollectionDocument
+  document(
+    key: ID!
+    fields: [String!]
+    excludeFields: [String!]
+  ): CollectionDocument
 }
 
 type CollectionEdge {
@@ -1602,11 +1615,20 @@ directive @canAccessCollectionDocument on FIELD_DEFINITION
 
 scalar Base64JSON
 
+enum CollectionDocumentOrderBy {
+  ID_ASC
+  UPDATED_AT_DESC
+  CREATED_AT_DESC
+  KEY_ASC
+}
+
 type CollectionDocument {
   id: ID!
   key: ID!
   data: Base64JSON!
   tags: [Tag!]!
+  createdAt: Time!
+  updatedAt: Time!
 }
 
 type CollectionDocumentNotFound {
@@ -1630,8 +1652,11 @@ union CollectionDocumentDeleteResult =
   | CollectionDocumentNotFound
 
 extend type Query {
-  collectionDocument(id: ID!): CollectionDocumentResult
-    @canAccessCollectionDocument
+  collectionDocument(
+    id: ID!
+    fields: [String!]
+    excludeFields: [String!]
+  ): CollectionDocumentResult @canAccessCollectionDocument
 }
 
 extend type Mutation {
@@ -1639,6 +1664,11 @@ extend type Mutation {
     collectionID: ID!
     key: ID!
     data: Base64JSON!
+  ): CollectionDocumentSetResult! @canAccessCollection
+  collectionDocumentPatch(
+    collectionID: ID!
+    key: ID!
+    patch: Base64JSON!
   ): CollectionDocumentSetResult! @canAccessCollection
   collectionDocumentDelete(id: ID!): CollectionDocumentDeleteResult!
     @canAccessCollectionDocument
