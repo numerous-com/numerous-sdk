@@ -175,6 +175,41 @@ query CollectionDocument($id: ID!) {
   }
 }
 
+query CollectionDocumentTimestamps($id: ID!) {
+  collectionDocument(id: $id) {
+    __typename
+    ... on CollectionDocument {
+      id
+      key
+      createdAt
+      updatedAt
+    }
+    ... on CollectionDocumentNotFound {
+      id
+    }
+  }
+}
+
+query CollectionDocumentProjected(
+  $id: ID!
+  $fields: [String!]
+  $excludeFields: [String!]
+) {
+  collectionDocument(id: $id, fields: $fields, excludeFields: $excludeFields) {
+    __typename
+    ... on CollectionDocument {
+      id
+      key
+      data
+      createdAt
+      updatedAt
+    }
+    ... on CollectionDocumentNotFound {
+      id
+    }
+  }
+}
+
 query CollectionDocumentInCollection($collectionID: ID!, $docKey: ID!) {
   collection(id: $collectionID) {
     __typename
@@ -201,6 +236,29 @@ mutation CollectionDocumentSet(
     __typename
     ... on CollectionDocument {
       ...CollectionDocumentReference
+    }
+  }
+}
+
+mutation CollectionDocumentPatch(
+  $collectionID: ID!
+  $key: ID!
+  $patch: Base64JSON!
+) {
+  collectionDocumentPatch(
+    collectionID: $collectionID
+    key: $key
+    patch: $patch
+  ) {
+    __typename
+    ... on CollectionDocument {
+      id
+      key
+      createdAt
+      updatedAt
+    }
+    ... on CollectionNotFound {
+      ...CollectionNotFound
     }
   }
 }
@@ -312,6 +370,145 @@ query CollectionDocumentsWithData(
             __typename
             ... on CollectionDocument {
               ...CollectionDocumentWithData
+            }
+          }
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+      }
+    }
+  }
+}
+
+query CollectionDocumentsQuery(
+  $collectionID: ID!
+  $tag: TagInput
+  $tags: [TagInput!]
+  $keys: [ID!]
+  $orderBy: CollectionDocumentOrderBy
+  $after: ID
+  $first: Int
+) {
+  collection(id: $collectionID) {
+    __typename
+    ... on Collection {
+      id
+      key
+      documents(
+        after: $after
+        first: $first
+        tag: $tag
+        tags: $tags
+        keys: $keys
+        orderBy: $orderBy
+      ) {
+        edges {
+          node {
+            __typename
+            ... on CollectionDocument {
+              id
+              key
+              createdAt
+              updatedAt
+            }
+          }
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+      }
+    }
+  }
+}
+
+query CollectionDocumentsQueryWithTags(
+  $collectionID: ID!
+  $tag: TagInput
+  $tags: [TagInput!]
+  $keys: [ID!]
+  $orderBy: CollectionDocumentOrderBy
+  $after: ID
+  $first: Int
+) {
+  collection(id: $collectionID) {
+    __typename
+    ... on Collection {
+      id
+      key
+      documents(
+        after: $after
+        first: $first
+        tag: $tag
+        tags: $tags
+        keys: $keys
+        orderBy: $orderBy
+      ) {
+        edges {
+          node {
+            __typename
+            ... on CollectionDocument {
+              id
+              key
+              createdAt
+              updatedAt
+              tags {
+                key
+                value
+              }
+            }
+          }
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+      }
+    }
+  }
+}
+
+query CollectionDocumentsQueryWithData(
+  $collectionID: ID!
+  $tag: TagInput
+  $tags: [TagInput!]
+  $keys: [ID!]
+  $orderBy: CollectionDocumentOrderBy
+  $fields: [String!]
+  $excludeFields: [String!]
+  $after: ID
+  $first: Int
+) {
+  collection(id: $collectionID) {
+    __typename
+    ... on Collection {
+      id
+      key
+      documents(
+        after: $after
+        first: $first
+        tag: $tag
+        tags: $tags
+        keys: $keys
+        orderBy: $orderBy
+        fields: $fields
+        excludeFields: $excludeFields
+      ) {
+        edges {
+          node {
+            __typename
+            ... on CollectionDocument {
+              id
+              key
+              data
+              createdAt
+              updatedAt
+              tags {
+                key
+                value
+              }
             }
           }
         }
