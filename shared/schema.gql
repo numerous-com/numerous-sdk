@@ -1,5 +1,6 @@
 scalar Time
 scalar Upload
+scalar Int64
 
 directive @client on QUERY | FIELD
 directive @trackOperation(eventName: String!) on FIELD_DEFINITION
@@ -1663,7 +1664,10 @@ type CollectionFile {
   key: ID!
   tags: [Tag!]!
 
-  downloadURL: String # nullable because a file might not be uploaded already
+  sizeBytes: Int64 # nullable because a file might not be uploaded already
+  etag: String # nullable because a file might not be uploaded already
+
+  downloadURL(downloadFilename: String): String # nullable because a file might not be uploaded already
   uploadURL: String # data can be overwritten, null if an URL get server error
 }
 

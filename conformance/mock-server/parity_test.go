@@ -11,7 +11,10 @@ import (
 // pythonOnlyOperations lists GraphQL operations intentionally present only in
 // python/queries.gql (with a short reason or tracking issue), so Python PRs can
 // opt out explicitly instead of blocking on a same-PR Julia port.
-var pythonOnlyOperations = map[string]string{}
+var pythonOnlyOperations = map[string]string{
+	"CollectionFileMetadata":    "Python FileReference Range/metadata helpers (numerous-sdk#96); Julia port tracked separately",
+	"CollectionFileDownloadURL": "Python FileReference download_filename helper (numerous-sdk#96); Julia port tracked separately",
+}
 
 func TestCrossSDKOperationParity(t *testing.T) {
 	root := repoRoot(t)

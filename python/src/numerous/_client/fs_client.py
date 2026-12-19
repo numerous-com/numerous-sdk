@@ -5,13 +5,18 @@ import os
 import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, BinaryIO
+from typing import TYPE_CHECKING, Any, BinaryIO
 from urllib.parse import quote, unquote
+
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 from numerous._utils.jsonbase64 import base64_to_dict, dict_to_base64
 from numerous.collections._client import (
     CollectionDocumentIdentifier,
     CollectionFileIdentifier,
+    CollectionFileMetadata,
     CollectionIdentifier,
     Tag,
 )
@@ -643,7 +648,11 @@ class FileSystemClient:
         )
         return data_path.read_bytes()
 
-    def file_download_url(self, file_id: str) -> str | None:
+    def file_download_url(
+        self,
+        file_id: str,
+        download_filename: str | None = None,  # noqa: ARG002
+    ) -> str | None:
         try:
             index_entry = self._file_index_entry(file_id)
         except FileNotFoundError:
@@ -654,6 +663,23 @@ class FileSystemClient:
         if not data_path.exists():
             return None
         return data_path.resolve().as_uri()
+
+    def file_metadata(self, file_id: str) -> CollectionFileMetadata | None:
+        try:
+            index_entry = self._file_index_entry(file_id)
+        except FileNotFoundError:
+            return None
+        data_path = self._file_data_path(
+            index_entry.collection_id, index_entry.file_key
+        )
+        if not data_path.exists():
+            return None
+        st = data_path.stat()
+        return CollectionFileMetadata(
+            size_bytes=st.st_size,
+            etag=f"{st.st_size:x}-{st.st_mtime_ns:x}",
+            download_url=data_path.resolve().as_uri(),
+        )
 
     def file_read_range(
         self, file_id: str, start: int, end: int | None = None
@@ -674,6 +700,25 @@ class FileSystemClient:
             if end is None:
                 return f.read()
             return f.read(end - start + 1)
+
+    def file_range_reader(
+        self,
+        file_id: str,
+        initial_url: str | None = None,  # noqa: ARG002
+        etag: str | None = None,
+    ) -> tuple[Callable[[int, int | None], bytes], Callable[[], None]]:
+        def _read(start: int, end: int | None = None) -> bytes:
+            if etag:
+                current = self.file_metadata(file_id)
+                if current is None or current.etag != etag:
+                    msg = f"File changed while reading (ETag {etag} no longer matches)"
+                    raise OSError(msg)
+            return self.file_read_range(file_id, start, end)
+
+        def _close() -> None:
+            return None
+
+        return _read, _close
 
     def file_save(self, file_id: str, data: bytes | str) -> None:
         index_entry = self._file_index_entry(file_id)

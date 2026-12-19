@@ -61,6 +61,7 @@ dev = [
     "pre-commit",
     "pytest==8.3.2",
     "pytest-asyncio==0.24.0",
+    "pyarrow>=10.0.0",
     "freezegun==1.5.5",
     "ruff==0.6.4",
     "mypy==1.11.2",
@@ -150,6 +151,9 @@ schema_path = "../shared/schema.gql"
 queries_path = "queries.gql"
 target_package_name = "graphql"
 target_package_path = "src/numerous/_client"
+
+[tool.ariadne-codegen.scalars.Int64]
+type = "int"
 
 [tool.mypy]
 ignore_missing_imports = true

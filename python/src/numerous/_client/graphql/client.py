@@ -20,6 +20,8 @@ from .collection_documents_with_tags import CollectionDocumentsWithTags
 from .collection_file import CollectionFile
 from .collection_file_create import CollectionFileCreate
 from .collection_file_delete import CollectionFileDelete
+from .collection_file_download_url import CollectionFileDownloadURL
+from .collection_file_metadata import CollectionFileMetadata
 from .collection_file_tag_add import CollectionFileTagAdd
 from .collection_file_tag_delete import CollectionFileTagDelete
 from .collection_files import CollectionFiles
@@ -50,8 +52,7 @@ class Client(AsyncBaseClient):
         parent_id: Union[Optional[str], UnsetType] = UNSET,
         **kwargs: Any
     ) -> CollectionCreate:
-        query = gql(
-            """
+        query = gql("""
             mutation CollectionCreate($organizationID: ID!, $key: ID!, $parentID: ID) {
               collectionCreate(
                 organizationID: $organizationID
@@ -85,8 +86,7 @@ class Client(AsyncBaseClient):
               id
               key
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {
             "organizationID": organization_id,
             "key": key,
@@ -102,8 +102,7 @@ class Client(AsyncBaseClient):
         return CollectionCreate.model_validate(data)
 
     async def collection_delete(self, id: str, **kwargs: Any) -> CollectionDelete:
-        query = gql(
-            """
+        query = gql("""
             mutation CollectionDelete($id: ID!) {
               collectionDelete(id: $id) {
                 __typename
@@ -131,8 +130,7 @@ class Client(AsyncBaseClient):
               id
               key
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {"id": id}
         response = await self.execute(
             query=query,
@@ -146,8 +144,7 @@ class Client(AsyncBaseClient):
     async def collection_tags(
         self, collection_id: str, **kwargs: Any
     ) -> CollectionTags:
-        query = gql(
-            """
+        query = gql("""
             query CollectionTags($collectionID: ID!) {
               collection(id: $collectionID) {
                 __typename
@@ -172,8 +169,7 @@ class Client(AsyncBaseClient):
                 value
               }
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {"collectionID": collection_id}
         response = await self.execute(
             query=query, operation_name="CollectionTags", variables=variables, **kwargs
@@ -189,8 +185,7 @@ class Client(AsyncBaseClient):
         first: Union[Optional[int], UnsetType] = UNSET,
         **kwargs: Any
     ) -> CollectionCollections:
-        query = gql(
-            """
+        query = gql("""
             query CollectionCollections($collectionID: ID!, $tag: TagInput, $after: ID, $first: Int) {
               collection(id: $collectionID) {
                 __typename
@@ -218,8 +213,7 @@ class Client(AsyncBaseClient):
               id
               key
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {
             "collectionID": collection_id,
             "tag": tag,
@@ -238,8 +232,7 @@ class Client(AsyncBaseClient):
     async def collection_tag_add(
         self, collection_id: str, tag: TagInput, **kwargs: Any
     ) -> CollectionTagAdd:
-        query = gql(
-            """
+        query = gql("""
             mutation CollectionTagAdd($collectionID: ID!, $tag: TagInput!) {
               collectionTagAdd(collectionID: $collectionID, tag: $tag) {
                 __typename
@@ -260,8 +253,7 @@ class Client(AsyncBaseClient):
               id
               key
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {"collectionID": collection_id, "tag": tag}
         response = await self.execute(
             query=query,
@@ -275,8 +267,7 @@ class Client(AsyncBaseClient):
     async def collection_tag_delete(
         self, collection_id: str, key: str, **kwargs: Any
     ) -> CollectionTagDelete:
-        query = gql(
-            """
+        query = gql("""
             mutation CollectionTagDelete($collectionID: ID!, $key: String!) {
               collectionTagDelete(collectionID: $collectionID, key: $key) {
                 __typename
@@ -297,8 +288,7 @@ class Client(AsyncBaseClient):
               id
               key
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {"collectionID": collection_id, "key": key}
         response = await self.execute(
             query=query,
@@ -310,8 +300,7 @@ class Client(AsyncBaseClient):
         return CollectionTagDelete.model_validate(data)
 
     async def collection_document(self, id: str, **kwargs: Any) -> CollectionDocument:
-        query = gql(
-            """
+        query = gql("""
             query CollectionDocument($id: ID!) {
               collectionDocument(id: $id) {
                 __typename
@@ -330,8 +319,7 @@ class Client(AsyncBaseClient):
                 value
               }
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {"id": id}
         response = await self.execute(
             query=query,
@@ -345,8 +333,7 @@ class Client(AsyncBaseClient):
     async def collection_document_in_collection(
         self, collection_id: str, doc_key: str, **kwargs: Any
     ) -> CollectionDocumentInCollection:
-        query = gql(
-            """
+        query = gql("""
             query CollectionDocumentInCollection($collectionID: ID!, $docKey: ID!) {
               collection(id: $collectionID) {
                 __typename
@@ -368,8 +355,7 @@ class Client(AsyncBaseClient):
               id
               key
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {
             "collectionID": collection_id,
             "docKey": doc_key,
@@ -386,8 +372,7 @@ class Client(AsyncBaseClient):
     async def collection_document_set(
         self, collection_id: str, key: str, data: Any, **kwargs: Any
     ) -> CollectionDocumentSet:
-        query = gql(
-            """
+        query = gql("""
             mutation CollectionDocumentSet($collectionID: ID!, $key: ID!, $data: Base64JSON!) {
               collectionDocumentSet(collectionID: $collectionID, key: $key, data: $data) {
                 __typename
@@ -401,8 +386,7 @@ class Client(AsyncBaseClient):
               id
               key
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {
             "collectionID": collection_id,
             "key": key,
@@ -420,8 +404,7 @@ class Client(AsyncBaseClient):
     async def collection_document_delete(
         self, id: str, **kwargs: Any
     ) -> CollectionDocumentDelete:
-        query = gql(
-            """
+        query = gql("""
             mutation CollectionDocumentDelete($id: ID!) {
               collectionDocumentDelete(id: $id) {
                 __typename
@@ -435,8 +418,7 @@ class Client(AsyncBaseClient):
               id
               key
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {"id": id}
         response = await self.execute(
             query=query,
@@ -450,8 +432,7 @@ class Client(AsyncBaseClient):
     async def collection_document_tag_add(
         self, id: str, tag: TagInput, **kwargs: Any
     ) -> CollectionDocumentTagAdd:
-        query = gql(
-            """
+        query = gql("""
             mutation CollectionDocumentTagAdd($id: ID!, $tag: TagInput!) {
               collectionDocumentTagAdd(id: $id, tag: $tag) {
                 __typename
@@ -465,8 +446,7 @@ class Client(AsyncBaseClient):
               id
               key
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {"id": id, "tag": tag}
         response = await self.execute(
             query=query,
@@ -480,8 +460,7 @@ class Client(AsyncBaseClient):
     async def collection_document_tag_delete(
         self, id: str, tag_key: str, **kwargs: Any
     ) -> CollectionDocumentTagDelete:
-        query = gql(
-            """
+        query = gql("""
             mutation CollectionDocumentTagDelete($id: ID!, $tag_key: String!) {
               collectionDocumentTagDelete(id: $id, key: $tag_key) {
                 __typename
@@ -495,8 +474,7 @@ class Client(AsyncBaseClient):
               id
               key
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {"id": id, "tag_key": tag_key}
         response = await self.execute(
             query=query,
@@ -515,8 +493,7 @@ class Client(AsyncBaseClient):
         first: Union[Optional[int], UnsetType] = UNSET,
         **kwargs: Any
     ) -> CollectionDocuments:
-        query = gql(
-            """
+        query = gql("""
             query CollectionDocuments($collectionID: ID!, $tag: TagInput, $after: ID, $first: Int) {
               collection(id: $collectionID) {
                 __typename
@@ -545,8 +522,7 @@ class Client(AsyncBaseClient):
               id
               key
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {
             "collectionID": collection_id,
             "tag": tag,
@@ -570,8 +546,7 @@ class Client(AsyncBaseClient):
         first: Union[Optional[int], UnsetType] = UNSET,
         **kwargs: Any
     ) -> CollectionDocumentsWithTags:
-        query = gql(
-            """
+        query = gql("""
             query CollectionDocumentsWithTags($collectionID: ID!, $tag: TagInput, $after: ID, $first: Int) {
               collection(id: $collectionID) {
                 __typename
@@ -600,8 +575,7 @@ class Client(AsyncBaseClient):
                 }
               }
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {
             "collectionID": collection_id,
             "tag": tag,
@@ -625,8 +599,7 @@ class Client(AsyncBaseClient):
         first: Union[Optional[int], UnsetType] = UNSET,
         **kwargs: Any
     ) -> CollectionDocumentsWithData:
-        query = gql(
-            """
+        query = gql("""
             query CollectionDocumentsWithData($collectionID: ID!, $tag: TagInput, $after: ID, $first: Int) {
               collection(id: $collectionID) {
                 __typename
@@ -660,8 +633,7 @@ class Client(AsyncBaseClient):
                 value
               }
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {
             "collectionID": collection_id,
             "tag": tag,
@@ -680,8 +652,7 @@ class Client(AsyncBaseClient):
     async def collection_file_create(
         self, collection_id: str, key: str, **kwargs: Any
     ) -> CollectionFileCreate:
-        query = gql(
-            """
+        query = gql("""
             mutation CollectionFileCreate($collectionID: ID!, $key: ID!) {
               collectionFileCreate(collectionID: $collectionID, key: $key) {
                 __typename
@@ -701,8 +672,7 @@ class Client(AsyncBaseClient):
                 value
               }
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {"collectionID": collection_id, "key": key}
         response = await self.execute(
             query=query,
@@ -716,8 +686,7 @@ class Client(AsyncBaseClient):
     async def collection_file_delete(
         self, id: str, **kwargs: Any
     ) -> CollectionFileDelete:
-        query = gql(
-            """
+        query = gql("""
             mutation CollectionFileDelete($id: ID!) {
               collectionFileDelete(id: $id) {
                 __typename
@@ -744,8 +713,7 @@ class Client(AsyncBaseClient):
                 value
               }
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {"id": id}
         response = await self.execute(
             query=query,
@@ -764,8 +732,7 @@ class Client(AsyncBaseClient):
         first: Union[Optional[int], UnsetType] = UNSET,
         **kwargs: Any
     ) -> CollectionFiles:
-        query = gql(
-            """
+        query = gql("""
             query CollectionFiles($collectionID: ID!, $tag: TagInput, $after: ID, $first: Int) {
               collection(id: $collectionID) {
                 __typename
@@ -800,8 +767,7 @@ class Client(AsyncBaseClient):
                 value
               }
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {
             "collectionID": collection_id,
             "tag": tag,
@@ -817,8 +783,7 @@ class Client(AsyncBaseClient):
     async def collection_file_tag_add(
         self, id: str, tag: TagInput, **kwargs: Any
     ) -> CollectionFileTagAdd:
-        query = gql(
-            """
+        query = gql("""
             mutation CollectionFileTagAdd($id: ID!, $tag: TagInput!) {
               collectionFileTagAdd(id: $id, tag: $tag) {
                 __typename
@@ -838,8 +803,7 @@ class Client(AsyncBaseClient):
                 value
               }
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {"id": id, "tag": tag}
         response = await self.execute(
             query=query,
@@ -853,8 +817,7 @@ class Client(AsyncBaseClient):
     async def collection_file_tag_delete(
         self, id: str, tag_key: str, **kwargs: Any
     ) -> CollectionFileTagDelete:
-        query = gql(
-            """
+        query = gql("""
             mutation CollectionFileTagDelete($id: ID!, $tag_key: String!) {
               collectionFileTagDelete(id: $id, key: $tag_key) {
                 __typename
@@ -874,8 +837,7 @@ class Client(AsyncBaseClient):
                 value
               }
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {"id": id, "tag_key": tag_key}
         response = await self.execute(
             query=query,
@@ -887,8 +849,7 @@ class Client(AsyncBaseClient):
         return CollectionFileTagDelete.model_validate(data)
 
     async def collection_file(self, id: str, **kwargs: Any) -> CollectionFile:
-        query = gql(
-            """
+        query = gql("""
             query CollectionFile($id: ID!) {
               collectionFile(id: $id) {
                 __typename
@@ -908,8 +869,7 @@ class Client(AsyncBaseClient):
                 value
               }
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {"id": id}
         response = await self.execute(
             query=query, operation_name="CollectionFile", variables=variables, **kwargs
@@ -917,19 +877,85 @@ class Client(AsyncBaseClient):
         data = self.get_data(response)
         return CollectionFile.model_validate(data)
 
+    async def collection_file_metadata(
+        self, id: str, **kwargs: Any
+    ) -> CollectionFileMetadata:
+        query = gql("""
+            query CollectionFileMetadata($id: ID!) {
+              collectionFile(id: $id) {
+                __typename
+                ... on CollectionFile {
+                  id
+                  key
+                  sizeBytes
+                  etag
+                  downloadURL
+                }
+                ... on CollectionFileNotFound {
+                  ...CollectionFileNotFound
+                }
+              }
+            }
+
+            fragment CollectionFileNotFound on CollectionFileNotFound {
+              id
+            }
+            """)
+        variables: Dict[str, object] = {"id": id}
+        response = await self.execute(
+            query=query,
+            operation_name="CollectionFileMetadata",
+            variables=variables,
+            **kwargs
+        )
+        data = self.get_data(response)
+        return CollectionFileMetadata.model_validate(data)
+
+    async def collection_file_download_url(
+        self,
+        id: str,
+        download_filename: Union[Optional[str], UnsetType] = UNSET,
+        **kwargs: Any
+    ) -> CollectionFileDownloadURL:
+        query = gql("""
+            query CollectionFileDownloadURL($id: ID!, $downloadFilename: String) {
+              collectionFile(id: $id) {
+                __typename
+                ... on CollectionFile {
+                  id
+                  downloadURL(downloadFilename: $downloadFilename)
+                }
+                ... on CollectionFileNotFound {
+                  ...CollectionFileNotFound
+                }
+              }
+            }
+
+            fragment CollectionFileNotFound on CollectionFileNotFound {
+              id
+            }
+            """)
+        variables: Dict[str, object] = {"id": id, "downloadFilename": download_filename}
+        response = await self.execute(
+            query=query,
+            operation_name="CollectionFileDownloadURL",
+            variables=variables,
+            **kwargs
+        )
+        data = self.get_data(response)
+        return CollectionFileDownloadURL.model_validate(data)
+
     async def deployment_tasks(
         self, organization_slug: str, deploy_id: str, **kwargs: Any
     ) -> DeploymentTasks:
-        query = gql(
-            """
+        query = gql("""
             query DeploymentTasks($organizationSlug: String!, $deployID: ID!) {
               tasks(organizationSlug: $organizationSlug, deployID: $deployID) {
                 id
                 command
               }
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {
             "organizationSlug": organization_slug,
             "deployID": deploy_id,
@@ -941,8 +967,7 @@ class Client(AsyncBaseClient):
         return DeploymentTasks.model_validate(data)
 
     async def task_instance(self, task_instance_id: str, **kwargs: Any) -> TaskInstance:
-        query = gql(
-            """
+        query = gql("""
             query TaskInstance($taskInstanceID: ID!) {
               taskInstance(taskInstanceID: $taskInstanceID) {
                 ...TaskInstanceData
@@ -966,8 +991,7 @@ class Client(AsyncBaseClient):
                 stoppedReason
               }
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {"taskInstanceID": task_instance_id}
         response = await self.execute(
             query=query, operation_name="TaskInstance", variables=variables, **kwargs
@@ -978,8 +1002,7 @@ class Client(AsyncBaseClient):
     async def task_instances(
         self, organization_slug: str, deploy_id: str, task_id: str, **kwargs: Any
     ) -> TaskInstances:
-        query = gql(
-            """
+        query = gql("""
             query TaskInstances($organizationSlug: String!, $deployID: ID!, $taskID: ID!) {
               taskInstances(
                 organizationSlug: $organizationSlug
@@ -1007,8 +1030,7 @@ class Client(AsyncBaseClient):
                 stoppedReason
               }
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {
             "organizationSlug": organization_slug,
             "deployID": deploy_id,
@@ -1028,8 +1050,7 @@ class Client(AsyncBaseClient):
         input: Union[Optional[str], UnsetType] = UNSET,
         **kwargs: Any
     ) -> TaskStart:
-        query = gql(
-            """
+        query = gql("""
             mutation TaskStart($organizationSlug: String!, $deployID: ID!, $taskName: String!, $input: String) {
               taskStart(
                 input: {organizationSlug: $organizationSlug, deployID: $deployID, taskName: $taskName, input: $input}
@@ -1037,8 +1058,7 @@ class Client(AsyncBaseClient):
                 id
               }
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {
             "organizationSlug": organization_slug,
             "deployID": deploy_id,
@@ -1058,8 +1078,7 @@ class Client(AsyncBaseClient):
         message: Union[Optional[str], UnsetType] = UNSET,
         **kwargs: Any
     ) -> TaskInstanceUpdateProgress:
-        query = gql(
-            """
+        query = gql("""
             mutation TaskInstanceUpdateProgress($taskInstanceID: ID!, $value: Float, $message: String) {
               taskInstanceUpdateProgress(
                 taskInstanceID: $taskInstanceID
@@ -1069,8 +1088,7 @@ class Client(AsyncBaseClient):
                 id
               }
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {
             "taskInstanceID": task_instance_id,
             "value": value,
@@ -1088,15 +1106,13 @@ class Client(AsyncBaseClient):
     async def task_instance_set_output(
         self, task_instance_id: str, value: str, **kwargs: Any
     ) -> TaskInstanceSetOutput:
-        query = gql(
-            """
+        query = gql("""
             mutation TaskInstanceSetOutput($taskInstanceID: ID!, $value: String!) {
               taskInstanceSetOutput(taskInstanceID: $taskInstanceID, value: $value) {
                 id
               }
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {
             "taskInstanceID": task_instance_id,
             "value": value,
@@ -1111,15 +1127,13 @@ class Client(AsyncBaseClient):
         return TaskInstanceSetOutput.model_validate(data)
 
     async def task_stop(self, task_instance_id: str, **kwargs: Any) -> TaskStop:
-        query = gql(
-            """
+        query = gql("""
             mutation TaskStop($taskInstanceID: ID!) {
               taskStop(taskInstanceID: $taskInstanceID) {
                 taskInstanceID
               }
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {"taskInstanceID": task_instance_id}
         response = await self.execute(
             query=query, operation_name="TaskStop", variables=variables, **kwargs
@@ -1134,8 +1148,7 @@ class Client(AsyncBaseClient):
         after: Union[Optional[Any], UnsetType] = UNSET,
         **kwargs: Any
     ) -> TaskInstanceLogs:
-        query = gql(
-            """
+        query = gql("""
             query TaskInstanceLogs($taskInstanceID: ID!, $last: Int, $after: Time) {
               taskInstance(taskInstanceID: $taskInstanceID) {
                 workload {
@@ -1152,8 +1165,7 @@ class Client(AsyncBaseClient):
                 }
               }
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {
             "taskInstanceID": task_instance_id,
             "last": last,
@@ -1171,8 +1183,7 @@ class Client(AsyncBaseClient):
     async def organization_by_id(
         self, organization_id: str, **kwargs: Any
     ) -> OrganizationByID:
-        query = gql(
-            """
+        query = gql("""
             query OrganizationByID($organizationId: ID!) {
               organizationById(organizationId: $organizationId) {
                 __typename
@@ -1182,8 +1193,7 @@ class Client(AsyncBaseClient):
                 }
               }
             }
-            """
-        )
+            """)
         variables: Dict[str, object] = {"organizationId": organization_id}
         response = await self.execute(
             query=query,
