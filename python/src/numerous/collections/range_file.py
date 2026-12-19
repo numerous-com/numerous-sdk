@@ -34,20 +34,19 @@ class RangeFile(io.RawIOBase):
     ) -> None:
         super().__init__()
         self._close_fn = close_fn
-        resolved_size = size_bytes
-        resolved_etag = etag
-        if resolved_size is None:
-            resolved_size = file_ref.size_bytes
-        if resolved_size is None:
-            msg = f"File {file_ref.key!r} does not exist or has no uploaded content."
+        if size_bytes is None:
+            msg = (
+                f"File {file_ref.key!r} has no uploaded content or its size metadata "
+                "is temporarily unavailable; retry if already uploaded."
+            )
             raise FileNotFoundError(msg)
-        if resolved_size < 0:
-            msg = f"size_bytes must be >= 0, got {resolved_size}"
+        if size_bytes < 0:
+            msg = f"size_bytes must be >= 0, got {size_bytes}"
             raise ValueError(msg)
 
         self._file = file_ref
-        self._size = resolved_size
-        self._etag = resolved_etag
+        self._size = size_bytes
+        self._etag = etag
         self._pos = 0
         self._read_range = read_range_fn or file_ref.read_range
 

@@ -4,6 +4,8 @@ import io
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 from numerous._client.fs_client import FileSystemClient
@@ -82,9 +84,6 @@ def test_fs_client_file_metadata_and_range_file(tmp_path: Path) -> None:
 def test_range_file_with_pyarrow_parquet_column_and_row_group_pruning(
     tmp_path: Path,
 ) -> None:
-    pa = pytest.importorskip("pyarrow")
-    pq = pytest.importorskip("pyarrow.parquet")
-
     # Write a 3-row-group, 40-column Parquet file (> 500 KB so PyArrow's 64 KB
     # footer probe does not cover the whole file) into a local CollectionFile.
     n_rows = PARQUET_ROW_GROUPS * PARQUET_ROWS_PER_GROUP
@@ -211,7 +210,134 @@ def test_graphql_client_metadata_download_filename_and_open_range() -> None:
     first_call = session_instance.get.call_args_list[0]
     third_call = session_instance.get.call_args_list[2]
     assert first_call.args[0] == "https://s3.example/presigned-1"
-    assert first_call.kwargs["headers"] == {"Range": "bytes=0-3"}
+    assert first_call.kwargs["headers"] == {
+        "Range": "bytes=0-3",
+        "If-Match": '"etag-abc123"',
+    }
     assert third_call.args[0] == "https://s3.example/presigned-2"
-    assert third_call.kwargs["headers"] == {"Range": "bytes=6-9"}
+    assert third_call.kwargs["headers"] == {
+        "Range": "bytes=6-9",
+        "If-Match": '"etag-abc123"',
+    }
     session_instance.close.assert_called_once()
+
+
+def test_open_range_raises_once_when_size_bytes_is_null_with_download_url() -> None:
+    gql = Mock(GQLClient)
+    gql.collection_file_metadata = AsyncMock(
+        return_value=CollectionFileMetadata.model_validate(
+            {
+                "collectionFile": {
+                    "__typename": "CollectionFile",
+                    "id": "file-1",
+                    "key": "runs/r1/results.parquet",
+                    "sizeBytes": None,
+                    "etag": None,
+                    "downloadURL": "https://s3.example/presigned-1",
+                }
+            }
+        )
+    )
+
+    client = GraphQLClient(gql, "org-1", "token")
+    f = FileReference(id="file-1", key="runs/r1/results.parquet", _client=client)
+
+    with pytest.raises(
+        FileNotFoundError,
+        match=r"size metadata is temporarily unavailable; retry",
+    ):
+        f.open_range()
+
+    gql.collection_file_metadata.assert_awaited_once()
+
+
+def test_open_range_if_match_omitted_without_etag_and_raises_on_412(
+    tmp_path: Path,
+) -> None:
+    # 1. When etag is None, If-Match is omitted from Range GET headers
+    gql = Mock(GQLClient)
+    gql.collection_file_metadata = AsyncMock(
+        return_value=CollectionFileMetadata.model_validate(
+            {
+                "collectionFile": {
+                    "__typename": "CollectionFile",
+                    "id": "file-no-etag",
+                    "key": "runs/r1/results.parquet",
+                    "sizeBytes": 16,
+                    "etag": None,
+                    "downloadURL": "https://s3.example/presigned-no-etag",
+                }
+            }
+        )
+    )
+    client = GraphQLClient(gql, "org-1", "token")
+    f_no_etag = FileReference(
+        id="file-no-etag", key="runs/r1/results.parquet", _client=client
+    )
+
+    session_no_etag = MagicMock()
+    session_no_etag.get.return_value = MagicMock(status_code=206, content=b"AAAA")
+    with (
+        patch(
+            "numerous._client.graphql_client.requests.Session",
+            return_value=session_no_etag,
+        ),
+        f_no_etag.open_range() as rf,
+    ):
+        assert rf.read(EXPECTED_FIRST_POS) == b"AAAA"
+
+    assert session_no_etag.get.call_args.kwargs["headers"] == {"Range": "bytes=0-3"}
+
+    # 2. When object changes mid-read and S3/server returns 412, raise OSError
+    gql_etag = Mock(GQLClient)
+    gql_etag.collection_file_metadata = AsyncMock(
+        return_value=CollectionFileMetadata.model_validate(
+            {
+                "collectionFile": {
+                    "__typename": "CollectionFile",
+                    "id": "file-etag",
+                    "key": "runs/r1/results.parquet",
+                    "sizeBytes": 16,
+                    "etag": '"already-quoted-etag"',
+                    "downloadURL": "https://s3.example/presigned-etag",
+                }
+            }
+        )
+    )
+    client_etag = GraphQLClient(gql_etag, "org-1", "token")
+    f_etag = FileReference(
+        id="file-etag", key="runs/r1/results.parquet", _client=client_etag
+    )
+
+    session_412 = MagicMock()
+    session_412.get.side_effect = [
+        MagicMock(status_code=206, content=b"AAAA"),
+        MagicMock(status_code=412, content=b"Precondition Failed"),
+    ]
+    with (
+        patch(
+            "numerous._client.graphql_client.requests.Session",
+            return_value=session_412,
+        ),
+        f_etag.open_range() as rf,
+    ):
+        assert rf.read(EXPECTED_FIRST_POS) == b"AAAA"
+        with pytest.raises(OSError, match="changed while reading"):
+            rf.read(EXPECTED_FIRST_POS)
+
+    assert session_412.get.call_args_list[0].kwargs["headers"] == {
+        "Range": "bytes=0-3",
+        "If-Match": '"already-quoted-etag"',
+    }
+
+    # 3. FileSystemClient parity: overwriting file mid-read raises OSError
+    fs_client = FileSystemClient(tmp_path)
+    col_id = fs_client.collection_reference("runs")
+    col = CollectionReference(id=col_id.id, key=col_id.key, _client=fs_client)
+    local_file = col.file("r1/results.bin")
+    local_file.save(b"0123456789")
+    with local_file.open_range() as rf:
+        assert rf.read(EXPECTED_FIRST_POS) == b"0123"
+        local_file.save(b"abcdefghijklmno")
+        with pytest.raises(OSError, match="changed while reading"):
+            rf.read(EXPECTED_FIRST_POS)

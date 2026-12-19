@@ -143,6 +143,7 @@ _FILE_TRANSFER_RETRY_STATUSES_ = frozenset({429, 500, 502, 503, 504})
 _HTTP_OK = 200
 _HTTP_PARTIAL_CONTENT = 206
 _HTTP_FORBIDDEN = 403
+_HTTP_PRECONDITION_FAILED = 412
 _HTTP_RANGE_NOT_SATISFIABLE = 416
 _DATETIME_ADAPTER: TypeAdapter[datetime] = TypeAdapter(datetime)
 
@@ -187,25 +188,42 @@ def _validate_byte_range(start: int, end: int | None) -> None:
         raise ValueError(msg)
 
 
+def _format_if_match_etag(etag: str) -> str:
+    stripped = etag.strip()
+    if stripped.startswith(('"', 'W/"')):
+        return stripped
+    return f'"{stripped}"'
+
+
 def _send_http_range(
     getter: Callable[..., requests.Response],
     url: str,
     start: int,
     end: int | None,
+    etag: str | None = None,
 ) -> requests.Response:
     range_header = f"bytes={start}-{end}" if end is not None else f"bytes={start}-"
+    headers = {"Range": range_header}
+    if etag and etag.strip():
+        headers["If-Match"] = _format_if_match_etag(etag)
     return _transfer_with_retries(
         lambda: getter(
             url,
-            headers={"Range": range_header},
+            headers=headers,
             timeout=_FILE_TRANSFER_TIMEOUT_SECONDS_,
         )
     )
 
 
 def _decode_range_response(
-    response: requests.Response, start: int, end: int | None
+    response: requests.Response,
+    start: int,
+    end: int | None,
+    etag: str | None = None,
 ) -> bytes:
+    if response.status_code == _HTTP_PRECONDITION_FAILED:
+        msg = f"File changed while reading (ETag {etag} no longer matches)"
+        raise OSError(msg)
     if response.status_code == _HTTP_RANGE_NOT_SATISFIABLE:
         return b""
     response.raise_for_status()
@@ -782,8 +800,11 @@ class GraphQLClient:
 
         return _fetch_http_range(requests.get, url, start, end)
 
-    def _create_range_reader(
-        self, file_id: str, initial_url: str | None = None
+    def file_range_reader(
+        self,
+        file_id: str,
+        initial_url: str | None = None,
+        etag: str | None = None,
     ) -> tuple[Callable[[int, int | None], bytes], Callable[[], None]]:
         session = requests.Session()
         cached_url = initial_url
@@ -797,13 +818,15 @@ class GraphQLClient:
                 msg = "No download URL for this file."
                 raise ValueError(msg)
 
-            response = _send_http_range(session.get, cached_url, start, end)
+            response = _send_http_range(session.get, cached_url, start, end, etag=etag)
             if response.status_code == _HTTP_FORBIDDEN:
                 refreshed = self.file_download_url(file_id)
                 if refreshed:
                     cached_url = refreshed
-                    response = _send_http_range(session.get, cached_url, start, end)
-            return _decode_range_response(response, start, end)
+                    response = _send_http_range(
+                        session.get, cached_url, start, end, etag=etag
+                    )
+            return _decode_range_response(response, start, end, etag=etag)
 
         return _read, session.close
 

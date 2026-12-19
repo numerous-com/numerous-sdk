@@ -73,10 +73,11 @@ class FileReference:
     @property
     def size_bytes(self) -> int | None:
         """
-        Return the uploaded object's size in bytes, or None if not uploaded.
+        Return the uploaded object's size in bytes, or None if unavailable.
 
         Returns:
-            Size in bytes, or None if the file has no uploaded content.
+            Size in bytes, or None if the file has no uploaded content or its
+            size metadata is temporarily unavailable.
 
         """
         meta = self._client.file_metadata(self.id)
@@ -85,10 +86,11 @@ class FileReference:
     @property
     def etag(self) -> str | None:
         """
-        Return the uploaded object's ETag, or None if not uploaded.
+        Return the uploaded object's ETag, or None if unavailable.
 
         Returns:
-            Opaque ETag string, or None if the file has no uploaded content.
+            Opaque ETag string, or None if the file has no uploaded content or
+            its metadata is temporarily unavailable.
 
         """
         meta = self._client.file_metadata(self.id)
@@ -152,18 +154,23 @@ class FileReference:
                 etag = meta.etag
                 download_url = meta.download_url
 
-        reader_factory = getattr(self._client, "_create_range_reader", None)
-        if callable(reader_factory) and size_bytes is not None:
-            read_range_fn, close_fn = reader_factory(self.id, download_url)
-            return RangeFile(
-                self,
-                size_bytes=size_bytes,
-                etag=etag,
-                read_range_fn=read_range_fn,
-                close_fn=close_fn,
+        if size_bytes is None:
+            msg = (
+                f"File {self.key!r} has no uploaded content or its size metadata is "
+                "temporarily unavailable; retry if already uploaded."
             )
+            raise FileNotFoundError(msg)
 
-        return RangeFile(self, size_bytes=size_bytes, etag=etag)
+        read_range_fn, close_fn = self._client.file_range_reader(
+            self.id, download_url, etag
+        )
+        return RangeFile(
+            self,
+            size_bytes=size_bytes,
+            etag=etag,
+            read_range_fn=read_range_fn,
+            close_fn=close_fn,
+        )
 
     def open(self) -> BinaryIO:
         """

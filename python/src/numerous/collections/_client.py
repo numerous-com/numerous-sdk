@@ -8,7 +8,11 @@ manage collections, documents, and files.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import BinaryIO, Protocol
+from typing import TYPE_CHECKING, BinaryIO, Protocol
+
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 @dataclass
@@ -120,6 +124,13 @@ class Client(Protocol):
     def file_read_range(
         self, file_id: str, start: int, end: int | None = None
     ) -> bytes: ...
+
+    def file_range_reader(
+        self,
+        file_id: str,
+        initial_url: str | None = None,
+        etag: str | None = None,
+    ) -> tuple[Callable[[int, int | None], bytes], Callable[[], None]]: ...
 
     def file_save(self, file_id: str, data: bytes | str) -> None: ...
 
