@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import io
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, BinaryIO, Callable, Optional
 
 import requests
@@ -53,9 +53,28 @@ from .graphql.collection_document_in_collection import (
     CollectionDocumentInCollectionCollectionCollectionDocument,
     CollectionDocumentInCollectionCollectionCollectionNotFound,
 )
+from .graphql.collection_document_patch import (
+    CollectionDocumentPatchCollectionDocumentPatchCollectionDocument,
+    CollectionDocumentPatchCollectionDocumentPatchCollectionNotFound,
+)
+from .graphql.collection_document_projected import (
+    CollectionDocumentProjectedCollectionDocumentCollectionDocument,
+)
+from .graphql.collection_document_timestamps import (
+    CollectionDocumentTimestampsCollectionDocumentCollectionDocument,
+)
 from .graphql.collection_documents import (
     CollectionDocumentsCollectionCollection,
     CollectionDocumentsCollectionCollectionDocumentsEdgesNode,
+)
+from .graphql.collection_documents_query import (
+    CollectionDocumentsQueryCollectionCollection,
+)
+from .graphql.collection_documents_query_with_data import (
+    CollectionDocumentsQueryWithDataCollectionCollection,
+)
+from .graphql.collection_documents_query_with_tags import (
+    CollectionDocumentsQueryWithTagsCollectionCollection,
 )
 from .graphql.collection_documents_with_data import (
     CollectionDocumentsWithDataCollectionCollection,
@@ -77,6 +96,7 @@ from .graphql.collection_files import (
     CollectionFilesCollectionCollection,
     CollectionFilesCollectionCollectionFilesEdgesNode,
 )
+from .graphql.enums import CollectionDocumentOrderBy
 from .graphql.input_types import TagInput
 from .threaded_event_loop import ThreadedEventLoop
 
@@ -139,6 +159,7 @@ _FILE_TRANSFER_TIMEOUT_SECONDS_ = (30.0, 300.0)
 _FILE_TRANSFER_ATTEMPTS_ = 3
 _FILE_TRANSFER_BACKOFF_SECONDS_ = 1.0
 _DEFAULT_TASK_LOGS_LIMIT = 100
+_MAX_DOCUMENT_KEYS_PER_QUERY = 500
 _FILE_TRANSFER_RETRY_STATUSES_ = frozenset({429, 500, 502, 503, 504})
 _HTTP_OK = 200
 _HTTP_PARTIAL_CONTENT = 206
@@ -354,7 +375,7 @@ class GraphQLClient:
 
         return result, has_next_page, end_cursor
 
-    def collection_documents(
+    def collection_documents(  # noqa: PLR0913
         self,
         collection_id: str,
         end_cursor: str,
@@ -362,6 +383,12 @@ class GraphQLClient:
         *,
         include_data: bool = False,
         include_tags: bool = False,
+        fields: list[str] | None = None,
+        exclude_fields: list[str] | None = None,
+        order_by: str | None = None,
+        keys: list[str] | None = None,
+        tags: list[Tag] | None = None,
+        page_size: int | None = None,
     ) -> tuple[list[CollectionDocumentIdentifier], bool, str]:
         return self._loop.await_coro(
             self._collection_documents(
@@ -370,10 +397,16 @@ class GraphQLClient:
                 _tag_input(tag),
                 include_data=include_data,
                 include_tags=include_tags,
+                fields=fields,
+                exclude_fields=exclude_fields,
+                order_by=order_by,
+                keys=keys,
+                tags=[_tag_input_strict(t) for t in tags] if tags else None,
+                page_size=page_size,
             )
         )
 
-    async def _collection_documents(
+    async def _collection_documents(  # noqa: PLR0913
         self,
         collection_id: str,
         end_cursor: str,
@@ -381,7 +414,56 @@ class GraphQLClient:
         *,
         include_data: bool = False,
         include_tags: bool = False,
+        fields: list[str] | None = None,
+        exclude_fields: list[str] | None = None,
+        order_by: str | None = None,
+        keys: list[str] | None = None,
+        tags: list[TagInput] | None = None,
+        page_size: int | None = None,
     ) -> tuple[list[CollectionDocumentIdentifier], bool, str]:
+        has_extended = any(
+            opt is not None
+            for opt in (fields, exclude_fields, order_by, keys, tags, page_size)
+        )
+        if has_extended:
+            resolved_order = (
+                CollectionDocumentOrderBy(order_by) if order_by is not None else None
+            )
+            effective_include_data = (
+                include_data or bool(fields) or bool(exclude_fields)
+            )
+            resolved_page_size = page_size or COLLECTED_OBJECTS_NUMBER
+            if keys is not None and len(keys) > _MAX_DOCUMENT_KEYS_PER_QUERY:
+                unique_keys = list(dict.fromkeys(keys))
+                if len(unique_keys) > _MAX_DOCUMENT_KEYS_PER_QUERY:
+                    return await self._collection_documents_chunked_keys(
+                        collection_id,
+                        tag_input,
+                        include_data=effective_include_data,
+                        include_tags=include_tags,
+                        fields=fields,
+                        exclude_fields=exclude_fields,
+                        order_by=resolved_order,
+                        order_by_name=order_by,
+                        keys=unique_keys,
+                        tags=tags,
+                        page_size=resolved_page_size,
+                    )
+                keys = unique_keys
+            return await self._collection_documents_extended(
+                collection_id,
+                end_cursor,
+                tag_input,
+                include_data=effective_include_data,
+                include_tags=include_tags,
+                fields=fields,
+                exclude_fields=exclude_fields,
+                order_by=resolved_order,
+                keys=keys,
+                tags=tags,
+                page_size=resolved_page_size,
+            )
+
         if include_data or include_tags:
             return await self._collection_documents_batch(
                 collection_id,
@@ -417,6 +499,162 @@ class GraphQLClient:
         has_next_page = page_info.has_next_page
 
         return results, has_next_page, end_cursor
+
+    async def _collection_documents_chunked_keys(  # noqa: PLR0913
+        self,
+        collection_id: str,
+        tag_input: TagInput | None,
+        *,
+        include_data: bool,
+        include_tags: bool,
+        fields: list[str] | None,
+        exclude_fields: list[str] | None,
+        order_by: CollectionDocumentOrderBy | None,
+        order_by_name: str | None,
+        keys: list[str],
+        tags: list[TagInput] | None,
+        page_size: int,
+    ) -> tuple[list[CollectionDocumentIdentifier], bool, str]:
+        combined_by_id: dict[str, CollectionDocumentIdentifier] = {}
+        for offset in range(0, len(keys), _MAX_DOCUMENT_KEYS_PER_QUERY):
+            chunk = keys[offset : offset + _MAX_DOCUMENT_KEYS_PER_QUERY]
+            chunk_cursor = ""
+            has_next_page = True
+            while has_next_page:
+                (
+                    page_docs,
+                    has_next_page,
+                    chunk_cursor,
+                ) = await self._collection_documents_extended(
+                    collection_id,
+                    chunk_cursor,
+                    tag_input,
+                    include_data=include_data,
+                    include_tags=include_tags,
+                    fields=fields,
+                    exclude_fields=exclude_fields,
+                    order_by=order_by,
+                    keys=chunk,
+                    tags=tags,
+                    page_size=page_size,
+                )
+                for doc in page_docs:
+                    combined_by_id[doc.id] = doc
+
+        combined = list(combined_by_id.values())
+        _sort_document_identifiers(combined, order_by_name)
+        return combined, False, ""
+
+    async def _collection_documents_extended(  # noqa: PLR0913
+        self,
+        collection_id: str,
+        end_cursor: str,
+        tag_input: TagInput | None,
+        *,
+        include_data: bool,
+        include_tags: bool,
+        fields: list[str] | None,
+        exclude_fields: list[str] | None,
+        order_by: CollectionDocumentOrderBy | None,
+        keys: list[str] | None,
+        tags: list[TagInput] | None,
+        page_size: int,
+    ) -> tuple[list[CollectionDocumentIdentifier], bool, str]:
+        after_arg = end_cursor or None
+        if include_data:
+            data_resp = await self._gql.collection_documents_query_with_data(
+                collection_id,
+                tag=tag_input,
+                tags=tags,
+                keys=keys,
+                order_by=order_by,
+                fields=fields,
+                exclude_fields=exclude_fields,
+                after=after_arg,
+                first=page_size,
+                headers=self._headers,
+            )
+            data_col = data_resp.collection
+            if not isinstance(
+                data_col, CollectionDocumentsQueryWithDataCollectionCollection
+            ):
+                return [], False, ""
+            results = [
+                CollectionDocumentIdentifier(
+                    id=edge.node.id,
+                    key=edge.node.key,
+                    data=edge.node.data,
+                    tags=(
+                        {t.key: t.value for t in edge.node.tags}
+                        if include_tags
+                        else None
+                    ),
+                    created_at=_parse_timestamp(edge.node.created_at),
+                    updated_at=_parse_timestamp(edge.node.updated_at),
+                )
+                for edge in data_col.documents.edges
+            ]
+            page_info = data_col.documents.page_info
+            return results, page_info.has_next_page, page_info.end_cursor or ""
+
+        if include_tags:
+            tags_resp = await self._gql.collection_documents_query_with_tags(
+                collection_id,
+                tag=tag_input,
+                tags=tags,
+                keys=keys,
+                order_by=order_by,
+                after=after_arg,
+                first=page_size,
+                headers=self._headers,
+            )
+            tags_col = tags_resp.collection
+            if not isinstance(
+                tags_col, CollectionDocumentsQueryWithTagsCollectionCollection
+            ):
+                return [], False, ""
+            results = [
+                CollectionDocumentIdentifier(
+                    id=edge.node.id,
+                    key=edge.node.key,
+                    data=None,
+                    tags={t.key: t.value for t in edge.node.tags},
+                    created_at=_parse_timestamp(edge.node.created_at),
+                    updated_at=_parse_timestamp(edge.node.updated_at),
+                )
+                for edge in tags_col.documents.edges
+            ]
+            tags_page_info = tags_col.documents.page_info
+            return (
+                results,
+                tags_page_info.has_next_page,
+                tags_page_info.end_cursor or "",
+            )
+
+        meta_resp = await self._gql.collection_documents_query(
+            collection_id,
+            tag=tag_input,
+            tags=tags,
+            keys=keys,
+            order_by=order_by,
+            after=after_arg,
+            first=page_size,
+            headers=self._headers,
+        )
+        meta_col = meta_resp.collection
+        if not isinstance(meta_col, CollectionDocumentsQueryCollectionCollection):
+            return [], False, ""
+        results = [
+            CollectionDocumentIdentifier(
+                id=edge.node.id,
+                key=edge.node.key,
+                created_at=_parse_timestamp(edge.node.created_at),
+                updated_at=_parse_timestamp(edge.node.updated_at),
+            )
+            for edge in meta_col.documents.edges
+        ]
+        meta_page_info = meta_col.documents.page_info
+        return results, meta_page_info.has_next_page, meta_page_info.end_cursor or ""
 
     async def _collection_documents_batch(
         self,
@@ -629,9 +867,69 @@ class GraphQLClient:
             )
         )
 
-    def document_get(self, document_id: str) -> str | None:
+    def document_patch(
+        self, collection_id: str, document_key: str, patch_data: str
+    ) -> CollectionDocumentIdentifier | None:
+        res = self._loop.await_coro(
+            self._gql.collection_document_patch(
+                collection_id,
+                document_key,
+                patch_data,
+                headers=self._headers,
+            )
+        ).collection_document_patch
+        if isinstance(
+            res, CollectionDocumentPatchCollectionDocumentPatchCollectionNotFound
+        ):
+            raise ParentCollectionNotFoundError(collection_id=res.id)
+        if isinstance(
+            res, CollectionDocumentPatchCollectionDocumentPatchCollectionDocument
+        ):
+            return CollectionDocumentIdentifier(
+                id=res.id,
+                key=res.key,
+                created_at=_parse_timestamp(res.created_at),
+                updated_at=_parse_timestamp(res.updated_at),
+            )
+        return None
+
+    def document_get(
+        self,
+        document_id: str,
+        *,
+        fields: list[str] | None = None,
+        exclude_fields: list[str] | None = None,
+    ) -> str | None:
+        if fields is not None or exclude_fields is not None:
+            projected = self._loop.await_coro(
+                self._gql.collection_document_projected(
+                    document_id,
+                    fields=fields,
+                    exclude_fields=exclude_fields,
+                    headers=self._headers,
+                )
+            ).collection_document
+            if isinstance(
+                projected,
+                CollectionDocumentProjectedCollectionDocumentCollectionDocument,
+            ):
+                return projected.data if isinstance(projected.data, str) else None
+            return None
+
         doc = self._document_query(document_id)
         return None if doc is None else doc.data
+
+    def document_timestamps(
+        self, document_id: str
+    ) -> tuple[datetime | None, datetime | None] | None:
+        doc = self._loop.await_coro(
+            self._gql.collection_document_timestamps(document_id, headers=self._headers)
+        ).collection_document
+        if not isinstance(
+            doc, CollectionDocumentTimestampsCollectionDocumentCollectionDocument
+        ):
+            return None
+        return _parse_timestamp(doc.created_at), _parse_timestamp(doc.updated_at)
 
     def document_delete(self, document_id: str) -> None:
         self._loop.await_coro(
@@ -1023,6 +1321,20 @@ class GraphQLClient:
             end_cursor=logs.page_info.end_cursor,
             has_next_page=has_next_page,
         )
+
+
+def _sort_document_identifiers(
+    docs: list[CollectionDocumentIdentifier], order_by: str | None
+) -> None:
+    epoch = datetime.fromtimestamp(0, tz=timezone.utc)
+    if order_by == "UPDATED_AT_DESC":
+        docs.sort(key=lambda d: (d.updated_at or epoch, d.id), reverse=True)
+    elif order_by == "CREATED_AT_DESC":
+        docs.sort(key=lambda d: (d.created_at or epoch, d.id), reverse=True)
+    elif order_by == "KEY_ASC":
+        docs.sort(key=lambda d: (d.key, d.id))
+    else:
+        docs.sort(key=lambda d: d.id)
 
 
 def _parse_timestamp(value: Any) -> datetime:  # noqa: ANN401

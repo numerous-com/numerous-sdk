@@ -40,6 +40,16 @@ from .collection_document_in_collection import (
     CollectionDocumentInCollectionCollectionCollectionDocument,
     CollectionDocumentInCollectionCollectionCollectionNotFound,
 )
+from .collection_document_patch import (
+    CollectionDocumentPatch,
+    CollectionDocumentPatchCollectionDocumentPatchCollectionDocument,
+    CollectionDocumentPatchCollectionDocumentPatchCollectionNotFound,
+)
+from .collection_document_projected import (
+    CollectionDocumentProjected,
+    CollectionDocumentProjectedCollectionDocumentCollectionDocument,
+    CollectionDocumentProjectedCollectionDocumentCollectionDocumentNotFound,
+)
 from .collection_document_set import (
     CollectionDocumentSet,
     CollectionDocumentSetCollectionDocumentSetCollectionDocument,
@@ -55,6 +65,11 @@ from .collection_document_tag_delete import (
     CollectionDocumentTagDeleteCollectionDocumentTagDeleteCollectionDocument,
     CollectionDocumentTagDeleteCollectionDocumentTagDeleteCollectionDocumentNotFound,
 )
+from .collection_document_timestamps import (
+    CollectionDocumentTimestamps,
+    CollectionDocumentTimestampsCollectionDocumentCollectionDocument,
+    CollectionDocumentTimestampsCollectionDocumentCollectionDocumentNotFound,
+)
 from .collection_documents import (
     CollectionDocuments,
     CollectionDocumentsCollectionCollection,
@@ -63,6 +78,35 @@ from .collection_documents import (
     CollectionDocumentsCollectionCollectionDocumentsEdgesNode,
     CollectionDocumentsCollectionCollectionDocumentsPageInfo,
     CollectionDocumentsCollectionCollectionNotFound,
+)
+from .collection_documents_query import (
+    CollectionDocumentsQuery,
+    CollectionDocumentsQueryCollectionCollection,
+    CollectionDocumentsQueryCollectionCollectionDocuments,
+    CollectionDocumentsQueryCollectionCollectionDocumentsEdges,
+    CollectionDocumentsQueryCollectionCollectionDocumentsEdgesNode,
+    CollectionDocumentsQueryCollectionCollectionDocumentsPageInfo,
+    CollectionDocumentsQueryCollectionCollectionNotFound,
+)
+from .collection_documents_query_with_data import (
+    CollectionDocumentsQueryWithData,
+    CollectionDocumentsQueryWithDataCollectionCollection,
+    CollectionDocumentsQueryWithDataCollectionCollectionDocuments,
+    CollectionDocumentsQueryWithDataCollectionCollectionDocumentsEdges,
+    CollectionDocumentsQueryWithDataCollectionCollectionDocumentsEdgesNode,
+    CollectionDocumentsQueryWithDataCollectionCollectionDocumentsEdgesNodeTags,
+    CollectionDocumentsQueryWithDataCollectionCollectionDocumentsPageInfo,
+    CollectionDocumentsQueryWithDataCollectionCollectionNotFound,
+)
+from .collection_documents_query_with_tags import (
+    CollectionDocumentsQueryWithTags,
+    CollectionDocumentsQueryWithTagsCollectionCollection,
+    CollectionDocumentsQueryWithTagsCollectionCollectionDocuments,
+    CollectionDocumentsQueryWithTagsCollectionCollectionDocumentsEdges,
+    CollectionDocumentsQueryWithTagsCollectionCollectionDocumentsEdgesNode,
+    CollectionDocumentsQueryWithTagsCollectionCollectionDocumentsEdgesNodeTags,
+    CollectionDocumentsQueryWithTagsCollectionCollectionDocumentsPageInfo,
+    CollectionDocumentsQueryWithTagsCollectionCollectionNotFound,
 )
 from .collection_documents_with_data import (
     CollectionDocumentsWithData,
@@ -148,6 +192,7 @@ from .enums import (
     AppSessionAccessType,
     AppSubscriptionStatus,
     AuthRole,
+    CollectionDocumentOrderBy,
     EmailNotificationCategory,
     PaymentAccountStatus,
     Role,
@@ -289,6 +334,13 @@ __all__ = [
     "CollectionDocumentInCollectionCollectionCollection",
     "CollectionDocumentInCollectionCollectionCollectionDocument",
     "CollectionDocumentInCollectionCollectionCollectionNotFound",
+    "CollectionDocumentOrderBy",
+    "CollectionDocumentPatch",
+    "CollectionDocumentPatchCollectionDocumentPatchCollectionDocument",
+    "CollectionDocumentPatchCollectionDocumentPatchCollectionNotFound",
+    "CollectionDocumentProjected",
+    "CollectionDocumentProjectedCollectionDocumentCollectionDocument",
+    "CollectionDocumentProjectedCollectionDocumentCollectionDocumentNotFound",
     "CollectionDocumentReference",
     "CollectionDocumentSet",
     "CollectionDocumentSetCollectionDocumentSetCollectionDocument",
@@ -299,6 +351,9 @@ __all__ = [
     "CollectionDocumentTagDelete",
     "CollectionDocumentTagDeleteCollectionDocumentTagDeleteCollectionDocument",
     "CollectionDocumentTagDeleteCollectionDocumentTagDeleteCollectionDocumentNotFound",
+    "CollectionDocumentTimestamps",
+    "CollectionDocumentTimestampsCollectionDocumentCollectionDocument",
+    "CollectionDocumentTimestampsCollectionDocumentCollectionDocumentNotFound",
     "CollectionDocumentWithData",
     "CollectionDocumentWithDataTags",
     "CollectionDocuments",
@@ -308,6 +363,29 @@ __all__ = [
     "CollectionDocumentsCollectionCollectionDocumentsEdgesNode",
     "CollectionDocumentsCollectionCollectionDocumentsPageInfo",
     "CollectionDocumentsCollectionCollectionNotFound",
+    "CollectionDocumentsQuery",
+    "CollectionDocumentsQueryCollectionCollection",
+    "CollectionDocumentsQueryCollectionCollectionDocuments",
+    "CollectionDocumentsQueryCollectionCollectionDocumentsEdges",
+    "CollectionDocumentsQueryCollectionCollectionDocumentsEdgesNode",
+    "CollectionDocumentsQueryCollectionCollectionDocumentsPageInfo",
+    "CollectionDocumentsQueryCollectionCollectionNotFound",
+    "CollectionDocumentsQueryWithData",
+    "CollectionDocumentsQueryWithDataCollectionCollection",
+    "CollectionDocumentsQueryWithDataCollectionCollectionDocuments",
+    "CollectionDocumentsQueryWithDataCollectionCollectionDocumentsEdges",
+    "CollectionDocumentsQueryWithDataCollectionCollectionDocumentsEdgesNode",
+    "CollectionDocumentsQueryWithDataCollectionCollectionDocumentsEdgesNodeTags",
+    "CollectionDocumentsQueryWithDataCollectionCollectionDocumentsPageInfo",
+    "CollectionDocumentsQueryWithDataCollectionCollectionNotFound",
+    "CollectionDocumentsQueryWithTags",
+    "CollectionDocumentsQueryWithTagsCollectionCollection",
+    "CollectionDocumentsQueryWithTagsCollectionCollectionDocuments",
+    "CollectionDocumentsQueryWithTagsCollectionCollectionDocumentsEdges",
+    "CollectionDocumentsQueryWithTagsCollectionCollectionDocumentsEdgesNode",
+    "CollectionDocumentsQueryWithTagsCollectionCollectionDocumentsEdgesNodeTags",
+    "CollectionDocumentsQueryWithTagsCollectionCollectionDocumentsPageInfo",
+    "CollectionDocumentsQueryWithTagsCollectionCollectionNotFound",
     "CollectionDocumentsWithData",
     "CollectionDocumentsWithDataCollectionCollection",
     "CollectionDocumentsWithDataCollectionCollectionDocuments",

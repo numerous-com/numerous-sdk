@@ -10,6 +10,9 @@ from numerous.collections._client import Tag
 
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from datetime import datetime
+
     from numerous.collections._client import Client
 
 
@@ -28,6 +31,8 @@ class DocumentReference:
     _client: Client
     _cached_data: str | None = field(default=None, repr=False, compare=False)
     _cached_tags: dict[str, str] | None = field(default=None, repr=False, compare=False)
+    _cached_created_at: datetime | None = field(default=None, repr=False, compare=False)
+    _cached_updated_at: datetime | None = field(default=None, repr=False, compare=False)
 
     @property
     def exists(self) -> bool:
@@ -45,6 +50,37 @@ class DocumentReference:
         ref = self._client.document_reference(self.collection_id, self.key)
         if ref is not None:
             self.id = ref.id
+            if ref.created_at is not None:
+                self._cached_created_at = ref.created_at
+            if ref.updated_at is not None:
+                self._cached_updated_at = ref.updated_at
+
+    @property
+    def created_at(self) -> datetime | None:
+        """Return the document creation timestamp, or None if not found."""
+        if self._cached_created_at is not None:
+            return self._cached_created_at
+
+        self._load_timestamps()
+        return self._cached_created_at
+
+    @property
+    def updated_at(self) -> datetime | None:
+        """Return the document last-updated timestamp, or None if not found."""
+        if self._cached_updated_at is not None:
+            return self._cached_updated_at
+
+        self._load_timestamps()
+        return self._cached_updated_at
+
+    def _load_timestamps(self) -> None:
+        self._set_id_if_reference_exists()
+        if self.id is None:
+            return
+
+        timestamps = self._client.document_timestamps(self.id)
+        if timestamps is not None:
+            self._cached_created_at, self._cached_updated_at = timestamps
 
     @property
     def tags(self) -> dict[str, str]:
@@ -72,23 +108,77 @@ class DocumentReference:
         base64_data = dict_to_base64(data)
         self._client.document_set(self.collection_id, self.key, base64_data)
         self._cached_data = None
+        self._cached_updated_at = None
 
-    def get(self) -> dict[str, Any] | None:
+    def patch(self, patch: dict[str, Any]) -> None:
         """
-        Get the data of the document.
+        Apply an RFC 7396 JSON Merge Patch to the document.
+
+        Nested JSON objects are merged recursively and keys mapped to ``None``
+        are deleted without rewriting untouched sections of the document.
+
+        Args:
+            patch: Partial JSON object to merge into the document.
+
+        """
+        base64_patch = dict_to_base64(patch)
+        updated = self._client.document_patch(
+            self.collection_id, self.key, base64_patch
+        )
+        self._cached_data = None
+        if updated is not None:
+            self.id = updated.id
+            self._cached_created_at = updated.created_at
+            self._cached_updated_at = updated.updated_at
+        else:
+            self._cached_updated_at = None
+
+    def get(
+        self,
+        *,
+        fields: Sequence[str] | None = None,
+        exclude_fields: Sequence[str] | None = None,
+    ) -> dict[str, Any] | None:
+        """
+        Get the data of the document, optionally projecting top-level keys.
+
+        Args:
+            fields: Optional top-level keys to include. Mutually exclusive with
+                ``exclude_fields``.
+            exclude_fields: Optional top-level keys to exclude (e.g. heavy
+                nested subtrees). Mutually exclusive with ``fields``.
 
         Returns:
             The data of the document if it is set.
 
+        Raises:
+            ValueError: If both ``fields`` and ``exclude_fields`` are specified.
+
         """
-        if self._cached_data is not None:
-            return base64_to_dict(self._cached_data)
+        fields_list = list(fields) if fields else None
+        exclude_list = list(exclude_fields) if exclude_fields else None
+        if fields_list and exclude_list:
+            msg = "fields and exclude_fields cannot both be specified."
+            raise ValueError(msg)
 
-        self._set_id_if_reference_exists()
-        if self.id is None:
-            return None
+        if fields_list is None and exclude_list is None:
+            if self._cached_data is not None:
+                return base64_to_dict(self._cached_data)
 
-        data = self._client.document_get(self.id)
+            self._set_id_if_reference_exists()
+            if self.id is None:
+                return None
+
+            data = self._client.document_get(self.id)
+        else:
+            self._set_id_if_reference_exists()
+            if self.id is None:
+                return None
+
+            data = self._client.document_get(
+                self.id, fields=fields_list, exclude_fields=exclude_list
+            )
+
         if data is None:
             return None
 
@@ -105,6 +195,8 @@ class DocumentReference:
         self._client.document_delete(self.id)
         self._cached_data = None
         self._cached_tags = None
+        self._cached_created_at = None
+        self._cached_updated_at = None
 
     def tag(self, key: str, value: str) -> None:
         """

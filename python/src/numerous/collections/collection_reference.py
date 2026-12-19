@@ -11,9 +11,14 @@ from numerous.collections.file_reference import FileReference
 
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Generator, Mapping, Sequence
+    from datetime import datetime
 
     from numerous.collections._client import Client, CollectionFileIdentifier
+
+_VALID_DOCUMENT_ORDER_BY = frozenset(
+    {"ID_ASC", "UPDATED_AT_DESC", "CREATED_AT_DESC", "KEY_ASC"}
+)
 
 
 @dataclass
@@ -76,15 +81,19 @@ class CollectionReference:
             doc_ref.key,
             cached_data=doc_ref.data,
             cached_tags=doc_ref.tags,
+            cached_created_at=doc_ref.created_at,
+            cached_updated_at=doc_ref.updated_at,
         )
 
-    def _document_reference(
+    def _document_reference(  # noqa: PLR0913
         self,
         doc_id: str | None,
         doc_key: str,
         *,
         cached_data: str | None = None,
         cached_tags: dict[str, str] | None = None,
+        cached_created_at: datetime | None = None,
+        cached_updated_at: datetime | None = None,
     ) -> DocumentReference:
         return DocumentReference(
             id=doc_id,
@@ -94,6 +103,8 @@ class CollectionReference:
             _client=self._client,
             _cached_data=cached_data,
             _cached_tags=cached_tags,
+            _cached_created_at=cached_created_at,
+            _cached_updated_at=cached_updated_at,
         )
 
     def file(self, key: str) -> FileReference:
@@ -158,16 +169,22 @@ class CollectionReference:
                     continue
                 yield self._file_reference_from_identifier(file_identifier)
 
-    def documents(
+    def documents(  # noqa: C901, PLR0913
         self,
         tag_key: str | None = None,
         tag_value: str | None = None,
         *,
         include_data: bool = False,
         include_tags: bool = False,
+        fields: Sequence[str] | None = None,
+        exclude_fields: Sequence[str] | None = None,
+        order_by: str | None = None,
+        keys: Sequence[str] | None = None,
+        tags: Mapping[str, str] | Sequence[tuple[str, str]] | None = None,
+        page_size: int | None = None,
     ) -> Generator[DocumentReference, None, None]:
         """
-        Retrieve documents from the collection, filtered by a tag key and value.
+        Retrieve documents from the collection with filtering, ordering, and projection.
 
         Args:
             tag_key: If this and `tag_value` is specified, filter documents with this
@@ -178,23 +195,81 @@ class CollectionReference:
                 subsequent `.get()` calls avoid N+1 round-trips.
             include_tags: When True, preload document tags in each page request so
                 subsequent `.tags` accesses avoid N+1 round-trips.
+            fields: Optional top-level JSON keys to include (implies
+                ``include_data=True``). Mutually exclusive with ``exclude_fields``.
+            exclude_fields: Optional top-level JSON keys to omit (implies
+                ``include_data=True``). Mutually exclusive with ``fields``.
+            order_by: Optional sort order: ``"ID_ASC"``, ``"UPDATED_AT_DESC"``,
+                ``"CREATED_AT_DESC"``, or ``"KEY_ASC"``.
+            keys: Optional batch of document keys to fetch.
+            tags: Optional multiple tags (AND semantics), as a ``dict`` or sequence of
+                ``(key, value)`` tuples.
+            page_size: Optional number of documents to request per GraphQL page.
 
         Yields:
             Documents from the collection.
 
         """
-        end_cursor = ""
+        fields_list = list(fields) if fields else None
+        exclude_list = list(exclude_fields) if exclude_fields else None
+        if fields_list and exclude_list:
+            msg = "fields and exclude_fields cannot both be specified."
+            raise ValueError(msg)
+
+        if order_by is not None and order_by not in _VALID_DOCUMENT_ORDER_BY:
+            allowed = sorted(_VALID_DOCUMENT_ORDER_BY)
+            msg = f"Invalid order_by {order_by!r}. Expected one of {allowed}."
+            raise ValueError(msg)
+
+        effective_include_data = (
+            include_data or fields_list is not None or exclude_list is not None
+        )
+
         tag_input = None
         if tag_key is not None and tag_value is not None:
             tag_input = Tag(key=tag_key, value=tag_value)
+
+        tags_list: list[Tag] | None = None
+        if tags is not None:
+            items = tags.items() if hasattr(tags, "items") else tags
+            tags_list = [Tag(key=k, value=v) for k, v in items]
+
+        keys_list = list(keys) if keys is not None else None
+        has_extended_options = any(
+            opt is not None
+            for opt in (
+                fields_list,
+                exclude_list,
+                order_by,
+                keys_list,
+                tags_list,
+                page_size,
+            )
+        )
+
+        end_cursor = ""
         has_next_page = True
         while has_next_page:
-            if include_data or include_tags:
+            if has_extended_options:
                 result = self._client.collection_documents(
                     self.id,
                     end_cursor,
                     tag_input,
-                    include_data=include_data,
+                    include_data=effective_include_data,
+                    include_tags=include_tags,
+                    fields=fields_list,
+                    exclude_fields=exclude_list,
+                    order_by=order_by,
+                    keys=keys_list,
+                    tags=tags_list,
+                    page_size=page_size,
+                )
+            elif effective_include_data or include_tags:
+                result = self._client.collection_documents(
+                    self.id,
+                    end_cursor,
+                    tag_input,
+                    include_data=effective_include_data,
                     include_tags=include_tags,
                 )
             else:

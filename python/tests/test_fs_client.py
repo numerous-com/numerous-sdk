@@ -213,7 +213,11 @@ def test_set_document_creates_expected_file(
         base_path / _TEST_COLLECTION_KEY / f"{_TEST_DOCUMENT_KEY}.doc.json"
     )
     assert stored_doc_path.exists() is True
-    assert stored_doc_path.read_text() == json.dumps({"data": data, "tags": []})
+    stored = json.loads(stored_doc_path.read_text())
+    assert stored["data"] == data
+    assert stored["tags"] == []
+    assert isinstance(stored["created_at"], str)
+    assert isinstance(stored["updated_at"], str)
 
 
 def test_document_get_returns_none_for_nonexisting_file(
