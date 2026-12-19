@@ -151,6 +151,9 @@ queries_path = "queries.gql"
 target_package_name = "graphql"
 target_package_path = "src/numerous/_client"
 
+[tool.ariadne-codegen.scalars.Int64]
+type = "int"
+
 [tool.mypy]
 ignore_missing_imports = true
 
