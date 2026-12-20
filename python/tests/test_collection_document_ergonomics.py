@@ -8,6 +8,7 @@ import pytest
 
 from numerous._client.fs_client import FileSystemClient
 from numerous._client.graphql.client import Client as GQLClient
+from numerous._client.graphql.collection_document import CollectionDocument
 from numerous._client.graphql.collection_document_patch import CollectionDocumentPatch
 from numerous._client.graphql.collection_document_projected import (
     CollectionDocumentProjected,
@@ -99,7 +100,10 @@ def test_fs_client_document_ergonomics_parity(tmp_path: Path) -> None:
         )
     )
     assert [d.key for d in ordered] == ["p-1", "p-2"]
-    assert ordered[0].get() == {"id": "p-1", "name": "Cairo Plant v2"}
+    assert ordered[0].get(exclude_fields=["modules"]) == {
+        "id": "p-1",
+        "name": "Cairo Plant v2",
+    }
     assert ordered[0].tags == {"user_id": "u1", "status": "active"}
 
     multi_tag = list(col.documents(tags={"user_id": "u1", "status": "active"}))
@@ -128,7 +132,7 @@ def test_collection_documents_projection_and_query_args(
         )
     )
     assert len(docs) == 1
-    assert docs[0].get() == {"name": "Cairo"}
+    assert docs[0].get(exclude_fields=["modules"]) == {"name": "Cairo"}
 
 
 def test_graphql_client_document_projection_order_patch_and_timestamps() -> None:
@@ -217,7 +221,7 @@ def test_graphql_client_document_projection_order_patch_and_timestamps() -> None
     )
     assert len(docs) == 1
     doc = docs[0]
-    assert doc.get() == {"name": "Cairo"}
+    assert doc.get(exclude_fields=["modules"]) == {"name": "Cairo"}
     assert doc.tags == {"user_id": "u1"}
     assert doc.created_at is not None
     assert doc.updated_at is not None
@@ -332,3 +336,107 @@ def test_collection_documents_chunks_over_500_keys_consistently(
     assert len(gql_updated_desc) == total_keys
     assert gql_updated_desc[0].key == f"proj-{total_keys - 1:04d}"
     assert gql_updated_desc[-1].key == "proj-0000"
+
+
+def test_documents_with_empty_keys_yields_nothing_on_both_clients(
+    tmp_path: Path,
+) -> None:
+    fs_client = FileSystemClient(tmp_path)
+    col_id = fs_client.collection_reference("projects")
+    fs_col = CollectionReference(id=col_id.id, key=col_id.key, _client=fs_client)
+    fs_col.document("p-1").set({"name": "Cairo"})
+
+    assert list(fs_col.documents(keys=[])) == []
+
+    # The API treats an empty keys list as no filter, so it must not be sent.
+    gql = Mock(GQLClient)
+    gql.collection_documents_query = AsyncMock()
+    gql.collection_documents_query_with_tags = AsyncMock()
+    gql.collection_documents_query_with_data = AsyncMock()
+    gql_col = CollectionReference(
+        id="col-1", key="projects", _client=GraphQLClient(gql, "org-1", "token")
+    )
+
+    assert list(gql_col.documents(keys=[])) == []
+    assert list(gql_col.documents(keys=[], include_tags=True)) == []
+    assert list(gql_col.documents(keys=[], fields=["name"])) == []
+    gql.collection_documents_query.assert_not_called()
+    gql.collection_documents_query_with_tags.assert_not_called()
+    gql.collection_documents_query_with_data.assert_not_called()
+
+
+def test_get_after_projected_documents_returns_full_document(
+    tmp_path: Path,
+) -> None:
+    client = FileSystemClient(tmp_path)
+    col_id = client.collection_reference("projects")
+    col = CollectionReference(id=col_id.id, key=col_id.key, _client=client)
+    stored = {"status": "new", "name": "Cairo", "modules": {"heavy": True}}
+    col.document("p-1").set(stored)
+
+    for doc in col.documents(fields=["status"]):
+        assert doc.get(fields=["status"]) == {"status": "new"}
+        data = doc.get()
+        assert data == stored
+        assert data is not None
+        doc.set({**data, "status": "done"})
+
+    assert col.document("p-1").get() == {**stored, "status": "done"}
+
+
+def test_graphql_get_serves_preloaded_projection_only_for_same_projection() -> None:
+    gql = Mock(GQLClient)
+    gql.collection_documents_query_with_data = AsyncMock(
+        return_value=CollectionDocumentsQueryWithData.model_validate(
+            {
+                "collection": {
+                    "__typename": "Collection",
+                    "id": "col-1",
+                    "key": "projects",
+                    "documents": {
+                        "edges": [
+                            {
+                                "node": {
+                                    "__typename": "CollectionDocument",
+                                    "id": "doc-1",
+                                    "key": "p-1",
+                                    "data": dict_to_base64({"name": "Cairo"}),
+                                    "createdAt": "2026-12-01T10:00:00Z",
+                                    "updatedAt": "2026-12-10T15:30:00Z",
+                                    "tags": [],
+                                }
+                            }
+                        ],
+                        "pageInfo": {"hasNextPage": False, "endCursor": None},
+                    },
+                }
+            }
+        )
+    )
+    full = {"name": "Cairo", "modules": {"heavy": True}}
+    gql.collection_document = AsyncMock(
+        return_value=CollectionDocument.model_validate(
+            {
+                "collectionDocument": {
+                    "__typename": "CollectionDocument",
+                    "id": "doc-1",
+                    "key": "p-1",
+                    "data": dict_to_base64(full),
+                    "tags": [],
+                }
+            }
+        )
+    )
+    gql.collection_document_projected = AsyncMock()
+    col = CollectionReference(
+        id="col-1", key="projects", _client=GraphQLClient(gql, "org-1", "token")
+    )
+
+    (doc,) = col.documents(exclude_fields=["modules"])
+
+    assert doc.get(exclude_fields=["modules"]) == {"name": "Cairo"}
+    gql.collection_document_projected.assert_not_called()
+    gql.collection_document.assert_not_called()
+
+    assert doc.get() == full
+    gql.collection_document.assert_awaited_once()

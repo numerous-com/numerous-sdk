@@ -421,6 +421,10 @@ class GraphQLClient:
         tags: list[TagInput] | None = None,
         page_size: int | None = None,
     ) -> tuple[list[CollectionDocumentIdentifier], bool, str]:
+        # The API treats an empty keys list as no filter and returns everything.
+        if keys is not None and not keys:
+            return [], False, ""
+
         has_extended = any(
             opt is not None
             for opt in (fields, exclude_fields, order_by, keys, tags, page_size)
