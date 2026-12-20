@@ -7,12 +7,13 @@ manage collections, documents, and files.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, BinaryIO, Protocol
 
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from datetime import datetime
 
 
 @dataclass
@@ -27,6 +28,8 @@ class CollectionDocumentIdentifier:
     key: str
     data: str | None = None
     tags: dict[str, str] | None = None
+    created_at: datetime | None = field(default=None, compare=False)
+    updated_at: datetime | None = field(default=None, compare=False)
 
 
 @dataclass
@@ -61,7 +64,7 @@ class Client(Protocol):
         self, collection_key: str, end_cursor: str, tag: Tag | None
     ) -> tuple[list[CollectionIdentifier] | None, bool, str]: ...
 
-    def collection_documents(
+    def collection_documents(  # noqa: PLR0913
         self,
         collection_id: str,
         end_cursor: str,
@@ -69,6 +72,12 @@ class Client(Protocol):
         *,
         include_data: bool = False,
         include_tags: bool = False,
+        fields: list[str] | None = None,
+        exclude_fields: list[str] | None = None,
+        order_by: str | None = None,
+        keys: list[str] | None = None,
+        tags: list[Tag] | None = None,
+        page_size: int | None = None,
     ) -> tuple[list[CollectionDocumentIdentifier] | None, bool, str]: ...
 
     def collection_files(
@@ -83,7 +92,17 @@ class Client(Protocol):
         self, collection_id: str, document_key: str
     ) -> CollectionDocumentIdentifier | None: ...
 
-    def document_get(self, document_id: str) -> str | None: ...
+    def document_get(
+        self,
+        document_id: str,
+        *,
+        fields: list[str] | None = None,
+        exclude_fields: list[str] | None = None,
+    ) -> str | None: ...
+
+    def document_timestamps(
+        self, document_id: str
+    ) -> tuple[datetime | None, datetime | None] | None: ...
 
     def document_exists(self, document_id: str) -> bool: ...
 
@@ -92,6 +111,10 @@ class Client(Protocol):
     def document_set(
         self, collection_id: str, document_key: str, document_data: str
     ) -> None: ...
+
+    def document_patch(
+        self, collection_id: str, document_key: str, patch_data: str
+    ) -> CollectionDocumentIdentifier | None: ...
 
     def document_delete(self, document_id: str) -> None: ...
 
