@@ -74,12 +74,18 @@ class CollectionReference:
         return self._document_reference_from_identifier(doc_ref)
 
     def _document_reference_from_identifier(
-        self, doc_ref: CollectionDocumentIdentifier
+        self,
+        doc_ref: CollectionDocumentIdentifier,
+        *,
+        cached_fields: list[str] | None = None,
+        cached_exclude_fields: list[str] | None = None,
     ) -> DocumentReference:
         return self._document_reference(
             doc_ref.id,
             doc_ref.key,
             cached_data=doc_ref.data,
+            cached_fields=cached_fields,
+            cached_exclude_fields=cached_exclude_fields,
             cached_tags=doc_ref.tags,
             cached_created_at=doc_ref.created_at,
             cached_updated_at=doc_ref.updated_at,
@@ -91,6 +97,8 @@ class CollectionReference:
         doc_key: str,
         *,
         cached_data: str | None = None,
+        cached_fields: list[str] | None = None,
+        cached_exclude_fields: list[str] | None = None,
         cached_tags: dict[str, str] | None = None,
         cached_created_at: datetime | None = None,
         cached_updated_at: datetime | None = None,
@@ -102,6 +110,8 @@ class CollectionReference:
             collection_key=self.key,
             _client=self._client,
             _cached_data=cached_data,
+            _cached_fields=cached_fields,
+            _cached_exclude_fields=cached_exclude_fields,
             _cached_tags=cached_tags,
             _cached_created_at=cached_created_at,
             _cached_updated_at=cached_updated_at,
@@ -186,6 +196,11 @@ class CollectionReference:
         """
         Retrieve documents from the collection with filtering, ordering, and projection.
 
+        With ``fields`` or ``exclude_fields``, the preloaded data may differ in
+        form from what was stored: floats of magnitude 1e16 or more can come
+        back as ``int``, ``-0.0`` as ``0.0``, and keys in a different order. See
+        ``DocumentReference.get``.
+
         Args:
             tag_key: If this and `tag_value` is specified, filter documents with this
                 tag.
@@ -197,11 +212,16 @@ class CollectionReference:
                 subsequent `.tags` accesses avoid N+1 round-trips.
             fields: Optional top-level JSON keys to include (implies
                 ``include_data=True``). Mutually exclusive with ``exclude_fields``.
+                Read the preloaded data with ``get(fields=...)`` and the same
+                keys; a plain ``get()`` fetches the whole document.
             exclude_fields: Optional top-level JSON keys to omit (implies
                 ``include_data=True``). Mutually exclusive with ``fields``.
+                Read the preloaded data with ``get(exclude_fields=...)`` and the
+                same keys; a plain ``get()`` fetches the whole document.
             order_by: Optional sort order: ``"ID_ASC"``, ``"UPDATED_AT_DESC"``,
                 ``"CREATED_AT_DESC"``, or ``"KEY_ASC"``.
-            keys: Optional batch of document keys to fetch.
+            keys: Optional batch of document keys to fetch. An empty sequence
+                yields no documents.
             tags: Optional multiple tags (AND semantics), as a ``dict`` or sequence of
                 ``(key, value)`` tuples.
             page_size: Optional number of documents to request per GraphQL page.
@@ -282,7 +302,11 @@ class CollectionReference:
             for doc_ref in doc_refs:
                 if doc_ref is None:
                     continue
-                yield self._document_reference_from_identifier(doc_ref)
+                yield self._document_reference_from_identifier(
+                    doc_ref,
+                    cached_fields=fields_list,
+                    cached_exclude_fields=exclude_list,
+                )
 
     def collections(
         self, tag_key: str | None = None, tag_value: str | None = None

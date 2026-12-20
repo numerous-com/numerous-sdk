@@ -30,6 +30,10 @@ class DocumentReference:
     collection_key: str
     _client: Client
     _cached_data: str | None = field(default=None, repr=False, compare=False)
+    _cached_fields: list[str] | None = field(default=None, repr=False, compare=False)
+    _cached_exclude_fields: list[str] | None = field(
+        default=None, repr=False, compare=False
+    )
     _cached_tags: dict[str, str] | None = field(default=None, repr=False, compare=False)
     _cached_created_at: datetime | None = field(default=None, repr=False, compare=False)
     _cached_updated_at: datetime | None = field(default=None, repr=False, compare=False)
@@ -142,6 +146,17 @@ class DocumentReference:
         """
         Get the data of the document, optionally projecting top-level keys.
 
+        With ``fields`` or ``exclude_fields``, the data may differ in form from
+        what was stored. Floats of magnitude 1e16 or more can come back as
+        ``int`` (``1e20`` as ``100000000000000000000``); ``float()`` turns them
+        back into the stored value. ``-0.0`` comes back as ``0.0``, and keys can
+        come back in a different order.
+
+        A document yielded by ``CollectionReference.documents`` with ``fields``
+        or ``exclude_fields`` holds only that projection: ``get`` with the same
+        ``fields`` or ``exclude_fields`` returns it without a request, and
+        ``get()`` without them fetches the whole document.
+
         Args:
             fields: Optional top-level keys to include. Mutually exclusive with
                 ``exclude_fields``.
@@ -161,20 +176,18 @@ class DocumentReference:
             msg = "fields and exclude_fields cannot both be specified."
             raise ValueError(msg)
 
+        if self._cached_data is not None and self._cache_holds(
+            fields_list, exclude_list
+        ):
+            return base64_to_dict(self._cached_data)
+
+        self._set_id_if_reference_exists()
+        if self.id is None:
+            return None
+
         if fields_list is None and exclude_list is None:
-            if self._cached_data is not None:
-                return base64_to_dict(self._cached_data)
-
-            self._set_id_if_reference_exists()
-            if self.id is None:
-                return None
-
             data = self._client.document_get(self.id)
         else:
-            self._set_id_if_reference_exists()
-            if self.id is None:
-                return None
-
             data = self._client.document_get(
                 self.id, fields=fields_list, exclude_fields=exclude_list
             )
@@ -183,6 +196,13 @@ class DocumentReference:
             return None
 
         return base64_to_dict(data)
+
+    def _cache_holds(
+        self, fields: list[str] | None, exclude_fields: list[str] | None
+    ) -> bool:
+        wanted = (set(fields or ()), set(exclude_fields or ()))
+        held = (set(self._cached_fields or ()), set(self._cached_exclude_fields or ()))
+        return wanted == held
 
     def delete(self) -> None:
         """Delete the referenced document."""
