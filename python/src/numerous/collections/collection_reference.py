@@ -186,6 +186,11 @@ class CollectionReference:
         """
         Retrieve documents from the collection with filtering, ordering, and projection.
 
+        With ``fields`` or ``exclude_fields``, the preloaded data may differ in
+        form from what was stored: floats of magnitude 1e16 or more can come
+        back as ``int``, ``-0.0`` as ``0.0``, and keys in a different order. See
+        ``DocumentReference.get``.
+
         Args:
             tag_key: If this and `tag_value` is specified, filter documents with this
                 tag.

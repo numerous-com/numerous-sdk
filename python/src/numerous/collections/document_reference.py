@@ -142,6 +142,14 @@ class DocumentReference:
         """
         Get the data of the document, optionally projecting top-level keys.
 
+        With ``fields`` or ``exclude_fields``, the data may differ in form from
+        what was stored. Floats of magnitude 1e16 or more can come back as
+        ``int`` (``1e20`` as ``100000000000000000000``); ``float()`` turns them
+        back into the stored value. ``-0.0`` comes back as ``0.0``, and keys can
+        come back in a different order. The same applies to ``get()`` on
+        documents yielded by ``CollectionReference.documents`` with ``fields``
+        or ``exclude_fields``.
+
         Args:
             fields: Optional top-level keys to include. Mutually exclusive with
                 ``exclude_fields``.
