@@ -1,13 +1,13 @@
 {%- macro rendercommit(commit) -%}
 {%- set msglines = commit.message.strip().split('\n') -%}
 {%- if msglines | length == 1 %}
-* {{ commit.message.rstrip() }} ([`{{ commit.hexsha[:7] }}`]({{ commit.hexsha | commit_hash_url }}))
-{% else %}
-* {{ msglines[0] }} ([`{{ commit.hexsha[:7] }}`]({{ commit.hexsha | commit_hash_url }}))
+* {{ commit.message.rstrip() | safe }} ([`{{ commit.hexsha[:7] }}`]({{ commit.hexsha | commit_hash_url }}))
+{%- else %}
+* {{ msglines[0] | safe }} ([`{{ commit.hexsha[:7] }}`]({{ commit.hexsha | commit_hash_url }}))
 {% for ln in msglines[1:] %}
-  > {{ ln -}}
-{% endfor %}
-{% endif %}
+  > {{ ln | safe }}
+{%- endfor %}
+{%- endif %}
 {%- endmacro -%}
 
 # CHANGELOG
@@ -19,9 +19,8 @@
 ### {{ type_ | capitalize }}
 {% for commit in commits %}
 {{ rendercommit(commit.commit) }}
-{%- endfor -%}
-{%- endfor -%}
-
+{%- endfor %}
+{% endfor %}
 {%- endif -%}
 
 {# RELEASED #}
@@ -29,8 +28,8 @@
 ## {{ version.as_tag() }} ({{ release.tagged_date.strftime("%Y-%m-%d") }})
 {% for type_, commits in release["elements"] | dictsort %}
 ### {{ type_ | capitalize }}
-{% for commit in commits -%}
+{% for commit in commits %}
 {{ rendercommit(commit.commit) }}
-{% endfor %}
+{%- endfor %}
 {% endfor %}
 {% endfor %}
