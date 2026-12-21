@@ -41,7 +41,7 @@ create_version_txt_cmd=grep '^version = ".\+"' pyproject.toml | tr -d '\n' | sed
 # RULES
 .DEFAULT_GOAL := help
 
-.PHONY: clean packages test lint dep sdk-test sdk-lint sdk-dep cli-test cli-lint cli-dep cli-all cli-build cli-local docs version $(PACKAGE_TARGETS)
+.PHONY: clean packages test lint dep sdk-test sdk-lint sdk-dep cli-test cli-lint cli-dep cli-all cli-build cli-local conformance-check docs version $(PACKAGE_TARGETS)
 
 clean:
 	rm -rf $(CLI_BUILD_DIR)
@@ -54,7 +54,7 @@ clean:
 
 packages: $(PACKAGE_TARGETS)
 
-test: sdk-test cli-test
+test: sdk-test cli-test conformance-check
 
 lint: sdk-lint cli-lint
 
@@ -63,9 +63,11 @@ dep: sdk-dep cli-dep
 sdk-lint:
 	@echo "-- Running SDK linters"
 	$(SDK_CHECK_VENV)
-	ruff check ./python && echo -n "true" > .lint-ruff.txt || echo -n "false" > .lint-ruff.txt;
-	mypy --strict ./python && echo -n "true" > .lint-mypy.txt || echo -n "false" > .lint-mypy.txt;
-	$$(cat .lint-ruff.txt) && $$(cat .lint-mypy.txt)
+	@status=0; \
+	ruff check ./python || status=1; \
+	ruff format --check ./python || status=1; \
+	mypy --strict ./python || status=1; \
+	exit $$status
 
 sdk-test:
 	@echo "-- Running tests for sdk"
@@ -124,7 +126,15 @@ cli-lint:
 cli-test:
 	@echo "-- Running CLI tests"
 	$(create_version_txt_cmd)
-	gotestsum -f testname -- -coverprofile=c.out ./...
+	@if command -v gotestsum >/dev/null 2>&1; then \
+		gotestsum -f testname -- -coverprofile=c.out ./...; \
+	else \
+		go test -coverprofile=c.out ./...; \
+	fi
+
+conformance-check:
+	@echo "-- Running GraphQL schema validation & cross-SDK operation parity checks"
+	go test -tags conformance -v ./conformance/...
 
 cli-dep:
 	@echo "-- Installing CLI dependencies"
@@ -155,9 +165,10 @@ help:
 	@echo "    cli-test     Run CLI tests"
 	@echo "    cli-lint     Run CLI linters"
 	@echo "    cli-dep      Install CLI dependencies"
-	@echo "    cli-all      Build CLI for all systems"
-	@echo "    cli-build    Build CLI for current system"
-	@echo "    cli-local    Build local CLI for current system"
-	@echo "    gqlgen       Generate graphql code"
+	@echo "    cli-all           Build CLI for all systems"
+	@echo "    cli-build         Build CLI for current system"
+	@echo "    cli-local         Build local CLI for current system"
+	@echo "    conformance-check Validate SDK GraphQL queries and cross-SDK operation parity"
+	@echo "    gqlgen            Generate graphql code"
 	@echo "    version      Generate version file for embedding in CLI"
 	@echo "    help         Display this message"
