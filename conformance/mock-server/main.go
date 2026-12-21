@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -37,7 +38,10 @@ const (
 	fixtureTaskResult      = 42
 )
 
-var rangeHeaderRE = regexp.MustCompile(`^bytes=(\d+)-(\d*)$`)
+var (
+	rangeHeaderRE  = regexp.MustCompile(`^bytes=(\d+)-(\d*)$`)
+	suffixHeaderRE = regexp.MustCompile(`^bytes=-(\d+)$`)
+)
 
 type graphqlRequest struct {
 	Query         string         `json:"query"`
@@ -156,6 +160,16 @@ func (s *conformanceServer) handleDownload(w http.ResponseWriter, r *http.Reques
 	}
 
 	if rangeHdr := r.Header.Get("Range"); rangeHdr != "" {
+		if matches := suffixHeaderRE.FindStringSubmatch(rangeHdr); matches != nil {
+			n, _ := strconv.Atoi(matches[1])
+			start := max(len(data)-n, 0)
+
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = w.Write(data[start:])
+
+			return
+		}
+
 		if matches := rangeHeaderRE.FindStringSubmatch(rangeHdr); len(matches) == rangeMatchGroups {
 			start, _ := strconv.Atoi(matches[1])
 			end := len(data) - 1
@@ -257,6 +271,10 @@ func (s *conformanceServer) dispatch(opName string, vars map[string]any) map[str
 		return s.dispatchFile(vars)
 	case "CollectionFiles":
 		return s.dispatchFiles(vars)
+	case "CollectionFileByKey":
+		return s.dispatchFileByKey(vars)
+	case "CollectionFilesByKeyPrefix":
+		return s.dispatchFilesByKeyPrefix(vars)
 	case "CollectionFileDelete", "CollectionFileTagAdd", "CollectionFileTagDelete":
 		return s.dispatchFileMutation(opName, vars)
 	case "OrganizationByID":
@@ -644,6 +662,76 @@ func (s *conformanceServer) dispatchFiles(vars map[string]any) map[string]any {
 						},
 					},
 					"pageInfo": map[string]any{"hasNextPage": false, "endCursor": "file-1"},
+				},
+			},
+		},
+	}
+}
+
+// File IDs equal file keys in this mock, and a key exists once it has content.
+func (s *conformanceServer) dispatchFileByKey(vars map[string]any) map[string]any {
+	cid := stringVar(vars, "collectionID")
+	if cid == "col-missing" {
+		return map[string]any{
+			"data": map[string]any{
+				"collection": map[string]any{"__typename": "CollectionNotFound", "id": cid},
+			},
+		}
+	}
+
+	key := stringVar(vars, "key")
+	s.mu.Lock()
+	_, ok := s.files[key]
+	s.mu.Unlock()
+
+	var file any
+	if ok {
+		file = map[string]any{
+			"id":          key,
+			"key":         key,
+			"downloadURL": s.baseURL + "/download/" + key,
+		}
+	}
+
+	return map[string]any{
+		"data": map[string]any{
+			"collection": map[string]any{"__typename": "Collection", "file": file},
+		},
+	}
+}
+
+func (s *conformanceServer) dispatchFilesByKeyPrefix(vars map[string]any) map[string]any {
+	prefix := stringVar(vars, "keyPrefix")
+
+	s.mu.Lock()
+	keys := make([]string, 0, len(s.files))
+	for key := range s.files {
+		if strings.HasPrefix(key, prefix) {
+			keys = append(keys, key)
+		}
+	}
+	s.mu.Unlock()
+	sort.Strings(keys)
+
+	edges := make([]map[string]any, 0, len(keys))
+	for _, key := range keys {
+		edges = append(edges, map[string]any{
+			"node": map[string]any{
+				"__typename":  "CollectionFile",
+				"id":          key,
+				"key":         key,
+				"downloadURL": s.baseURL + "/download/" + key,
+			},
+		})
+	}
+
+	return map[string]any{
+		"data": map[string]any{
+			"collection": map[string]any{
+				"__typename": "Collection",
+				"files": map[string]any{
+					"edges":    edges,
+					"pageInfo": map[string]any{"hasNextPage": false, "endCursor": nil},
 				},
 			},
 		},
