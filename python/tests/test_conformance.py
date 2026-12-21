@@ -14,6 +14,7 @@ from numerous._client.graphql.client import Client as GQLClient
 from numerous._client.graphql_client import COLLECTED_OBJECTS_NUMBER, GraphQLClient
 from numerous._utils.jsonbase64 import base64_to_dict, dict_to_base64
 from numerous._utils.local import local_user
+from numerous.collections._client import ByteSpan, CollectionFileIdentifier
 from numerous.collections.bulk.helpers import _is_valid_collection_key
 from numerous.collections.bulk.ignore import _load_ignore_patterns, _should_ignore_path
 from numerous.collections.bulk.main import DEFAULT_DOCUMENT_SUFFIX, DEFAULT_IGNORE_FILE
@@ -212,6 +213,17 @@ def test_conformance_live_mock_server() -> None:
     f_new = root.file("file-py-upload")
     f_new.save("uploaded-by-python")
     assert f_new.read_text() == "uploaded-by-python"
+
+    assert root.find_file("no-such-key") is None
+    found = client.file_lookup(root.id, "file-1")
+    assert found is not None
+    assert client.file_read_span(found, ByteSpan(suffix=4)) == b"6789"
+    assert client.file_read_span(found, ByteSpan(6, 10)) == b"conf"
+    missing = CollectionFileIdentifier(
+        "nope", "nope", download_url=f"{server_url}/download/nope"
+    )
+    assert client.file_read_span(missing, ByteSpan()) is None
+    assert [f.key for f in root.files(key_prefix="file-py")] == ["file-py-upload"]
 
     org = Organization("org-1", _client=client)
     assert org.slug == "conformance-org"

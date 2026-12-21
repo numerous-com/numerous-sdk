@@ -6,15 +6,21 @@ Files can be stored in collections. They can contain arbitrary data.
 
 Use the `file` method of a collection to access a file.
 
-Calling the `file` method does not actually create a file, but rather
-creates a reference to that file.
-
-No remote state of a document is actually accessed before methods are called on
-the document object.
+Calling the `file` method gets the file with that key, and creates an empty
+file record if there is none. The file has no content until you save some.
 
 ```py
 col_ref = numerous.collections.collection("my-collection")
 file_ref = col_ref.file("my-file.txt")
+```
+
+To look a file up without creating it, use `find_file`. It returns `None` if
+the collection has no file with that key.
+
+```py
+file_ref = col_ref.find_file("my-file.txt")
+if file_ref is not None:
+    data = file_ref.read_bytes()
 ```
 
 ## Listing and filtering files
@@ -31,6 +37,14 @@ for file_ref in col_ref.files():
 # Iterate over all files in the collection with the given tag
 for file_ref in col_ref.files(tag_key="my-tag-key", tag_value="my-tag-value"):
     print(file_ref.key, file_ref.get())
+```
+
+Use `key_prefix` to list only files whose key starts with a prefix. The match
+is exact and case-sensitive, and it combines with a tag filter.
+
+```py
+for file_ref in col_ref.files(key_prefix="runs/2026-12/"):
+    print(file_ref.key)
 ```
 
 ## Reading and opening files

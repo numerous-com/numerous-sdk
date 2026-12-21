@@ -1532,7 +1532,12 @@ type Collection {
   key: ID!
   tags: [Tag!]!
 
-  files(after: ID, first: Int, tag: TagInput): CollectionFileConnection!
+  files(
+    after: ID
+    first: Int
+    tag: TagInput
+    keyPrefix: String # only files whose key starts with this exact, case-sensitive prefix
+  ): CollectionFileConnection!
   documents(
     after: ID
     first: Int
@@ -1550,6 +1555,7 @@ type Collection {
     fields: [String!]
     excludeFields: [String!]
   ): CollectionDocument
+  file(key: ID!): CollectionFile # null if no file has this key; unlike collectionFileCreate, never creates one
 }
 
 type CollectionEdge {

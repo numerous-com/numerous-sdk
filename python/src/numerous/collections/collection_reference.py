@@ -132,6 +132,31 @@ class CollectionReference:
 
         return self._file_reference_from_identifier(file_identifier)
 
+    def find_file(self, key: str) -> FileReference | None:
+        """
+        Get a file by key, without creating it.
+
+        Unlike `file`, this never creates a file, so use it to check for a
+        file or to read one that may not exist.
+
+        Args:
+            key: The key of the file.
+
+        Returns:
+            The file with the given key, or None if the collection has no file
+            with that key. A file that exists may still have no uploaded content.
+
+        Raises:
+            ParentCollectionNotFoundError: If the collection does not exist, for
+                example if it was deleted.
+
+        """
+        file_identifier = self._client.file_lookup(self.id, key)
+        if file_identifier is None:
+            return None
+
+        return self._file_reference_from_identifier(file_identifier)
+
     def save_file(self, file_key: str, file_data: str) -> None:
         """
         Save data to a file in the collection.
@@ -151,7 +176,11 @@ class CollectionReference:
         file.save(file_data)
 
     def files(
-        self, tag_key: str | None = None, tag_value: str | None = None
+        self,
+        tag_key: str | None = None,
+        tag_value: str | None = None,
+        *,
+        key_prefix: str | None = None,
     ) -> Generator[FileReference, None, None]:
         """
         Retrieve files from the collection, filtered by a tag key and value.
@@ -159,6 +188,8 @@ class CollectionReference:
         Args:
             tag_key: The key of the tag used to filter files.
             tag_value: The value of the tag used to filter files.
+            key_prefix: If given, only files whose key starts with this exact,
+                case-sensitive prefix. Combines with the tag filter.
 
         Yields:
             File references from the collection.
@@ -170,7 +201,12 @@ class CollectionReference:
             tag = Tag(key=tag_key, value=tag_value)
         has_next_page = True
         while has_next_page:
-            result = self._client.collection_files(self.id, end_cursor, tag)
+            if key_prefix is not None:
+                result = self._client.collection_files(
+                    self.id, end_cursor, tag, key_prefix=key_prefix
+                )
+            else:
+                result = self._client.collection_files(self.id, end_cursor, tag)
             if result is None:
                 break
             file_identifiers, has_next_page, end_cursor = result

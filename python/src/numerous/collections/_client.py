@@ -42,6 +42,32 @@ class CollectionIdentifier:
 class CollectionFileIdentifier:
     id: str
     key: str
+    # Presigned GET, if known. GraphQLClient refreshes it in place on 403.
+    download_url: str | None = field(default=None, compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class ByteSpan:
+    """
+    A span of bytes of a file object.
+
+    Either ``[start, end)`` with ``end`` exclusive (``None`` reads to the end of
+    the object), or the last ``suffix`` bytes.
+    """
+
+    start: int = 0
+    end: int | None = None
+    suffix: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.suffix is not None:
+            if self.suffix < 0 or self.start != 0 or self.end is not None:
+                msg = f"Invalid suffix span: {self}"
+                raise ValueError(msg)
+            return
+        if self.start < 0 or (self.end is not None and self.end <= self.start):
+            msg = f"Invalid byte span: {self}"
+            raise ValueError(msg)
 
 
 @dataclass
@@ -81,7 +107,12 @@ class Client(Protocol):
     ) -> tuple[list[CollectionDocumentIdentifier] | None, bool, str]: ...
 
     def collection_files(
-        self, collection_id: str, end_cursor: str, tag: Tag | None
+        self,
+        collection_id: str,
+        end_cursor: str,
+        tag: Tag | None,
+        *,
+        key_prefix: str | None = None,
     ) -> tuple[list[CollectionFileIdentifier], bool, str]: ...
 
     def collection_tag_add(self, collection_id: str, tag: Tag) -> None: ...
@@ -125,6 +156,28 @@ class Client(Protocol):
     def file_reference(
         self, collection_id: str, file_key: str
     ) -> CollectionFileIdentifier | None: ...
+
+    def file_lookup(
+        self, collection_id: str, file_key: str
+    ) -> CollectionFileIdentifier | None:
+        """
+        Find a file by key without creating it.
+
+        Returns None if no file has the key. Raises ParentCollectionNotFoundError
+        if the collection does not exist, and propagates any other failure.
+        """
+
+    def file_read_span(
+        self, file: CollectionFileIdentifier, span: ByteSpan
+    ) -> bytes | None:
+        """
+        Read a span of a file's object.
+
+        Returns None if the file or its object does not exist, and b"" for a
+        span past the end of the object. Raises on any other failure. Reading
+        by the ID of a deleted file can also raise, so callers that cache IDs
+        must look the key up again before trusting an error.
+        """
 
     def file_tags(self, file_id: str) -> dict[str, str] | None: ...
 

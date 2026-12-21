@@ -132,6 +132,12 @@ from .collection_file import (
     CollectionFileCollectionFileCollectionFile,
     CollectionFileCollectionFileCollectionFileNotFound,
 )
+from .collection_file_by_key import (
+    CollectionFileByKey,
+    CollectionFileByKeyCollectionCollection,
+    CollectionFileByKeyCollectionCollectionFile,
+    CollectionFileByKeyCollectionCollectionNotFound,
+)
 from .collection_file_create import (
     CollectionFileCreate,
     CollectionFileCreateCollectionFileCreateCollectionFile,
@@ -170,6 +176,15 @@ from .collection_files import (
     CollectionFilesCollectionCollectionFilesEdgesNode,
     CollectionFilesCollectionCollectionFilesPageInfo,
     CollectionFilesCollectionCollectionNotFound,
+)
+from .collection_files_by_key_prefix import (
+    CollectionFilesByKeyPrefix,
+    CollectionFilesByKeyPrefixCollectionCollection,
+    CollectionFilesByKeyPrefixCollectionCollectionFiles,
+    CollectionFilesByKeyPrefixCollectionCollectionFilesEdges,
+    CollectionFilesByKeyPrefixCollectionCollectionFilesEdgesNode,
+    CollectionFilesByKeyPrefixCollectionCollectionFilesPageInfo,
+    CollectionFilesByKeyPrefixCollectionCollectionNotFound,
 )
 from .collection_tag_add import (
     CollectionTagAdd,
@@ -402,6 +417,10 @@ __all__ = [
     "CollectionDocumentsWithTagsCollectionCollectionDocumentsPageInfo",
     "CollectionDocumentsWithTagsCollectionCollectionNotFound",
     "CollectionFile",
+    "CollectionFileByKey",
+    "CollectionFileByKeyCollectionCollection",
+    "CollectionFileByKeyCollectionCollectionFile",
+    "CollectionFileByKeyCollectionCollectionNotFound",
     "CollectionFileCollectionFileCollectionFile",
     "CollectionFileCollectionFileCollectionFileNotFound",
     "CollectionFileCreate",
@@ -426,6 +445,13 @@ __all__ = [
     "CollectionFileTagDeleteCollectionFileTagDeleteCollectionFile",
     "CollectionFileTagDeleteCollectionFileTagDeleteCollectionFileNotFound",
     "CollectionFiles",
+    "CollectionFilesByKeyPrefix",
+    "CollectionFilesByKeyPrefixCollectionCollection",
+    "CollectionFilesByKeyPrefixCollectionCollectionFiles",
+    "CollectionFilesByKeyPrefixCollectionCollectionFilesEdges",
+    "CollectionFilesByKeyPrefixCollectionCollectionFilesEdgesNode",
+    "CollectionFilesByKeyPrefixCollectionCollectionFilesPageInfo",
+    "CollectionFilesByKeyPrefixCollectionCollectionNotFound",
     "CollectionFilesCollectionCollection",
     "CollectionFilesCollectionCollectionFiles",
     "CollectionFilesCollectionCollectionFilesEdges",

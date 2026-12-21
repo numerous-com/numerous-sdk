@@ -20,6 +20,8 @@ var pythonOnlyOperations = map[string]string{
 	"CollectionDocumentsQuery":         "Python CollectionReference.documents() ordering/keys/tags ergonomics (numerous-sdk#97); Julia port tracked separately",
 	"CollectionDocumentsQueryWithData": "Python CollectionReference.documents(include_data/projection) ergonomics (numerous-sdk#97); Julia port tracked separately",
 	"CollectionDocumentsQueryWithTags": "Python CollectionReference.documents(include_tags/ordering/keys/tags) ergonomics (numerous-sdk#97); Julia port tracked separately",
+	"CollectionFileByKey":              "Python read-only file lookup for CollectionZarrStore (numerous#121); Julia port tracked separately",
+	"CollectionFilesByKeyPrefix":       "Python prefix listing for CollectionZarrStore (numerous#121); Julia port tracked separately",
 }
 
 func TestCrossSDKOperationParity(t *testing.T) {

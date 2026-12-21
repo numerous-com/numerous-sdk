@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 
 from numerous._utils.jsonbase64 import base64_to_dict, dict_to_base64
 from numerous.collections._client import (
+    ByteSpan,
     CollectionDocumentIdentifier,
     CollectionFileIdentifier,
     CollectionFileMetadata,
@@ -554,6 +555,8 @@ class FileSystemClient:
         collection_id: str,
         end_cursor: str,  # noqa: ARG002
         tag: Tag | None,
+        *,
+        key_prefix: str | None = None,
     ) -> tuple[list[CollectionFileIdentifier], bool, str]:
         col_path = self._base_path / collection_id
         if not col_path.exists():
@@ -568,6 +571,9 @@ class FileSystemClient:
 
             if tag and not meta.tag_matches(tag):
                 # skips files that do not match tag input, if it is given
+                continue
+
+            if key_prefix and not meta.file_key.startswith(key_prefix):
                 continue
 
             files.append(CollectionFileIdentifier(id=meta.file_id, key=meta.file_key))
@@ -742,6 +748,38 @@ class FileSystemClient:
             meta.save(self._file_metadata_path(collection_id, file_key))
 
         return CollectionFileIdentifier(id=meta.file_id, key=file_key)
+
+    def file_lookup(
+        self, collection_id: str, file_key: str
+    ) -> CollectionFileIdentifier | None:
+        if not (self._base_path / collection_id).is_dir():
+            raise ParentCollectionNotFoundError(collection_id=collection_id)
+        self._migrate_legacy_file(collection_id, file_key)
+        meta_path = self._file_metadata_path(collection_id, file_key)
+        if not meta_path.exists():
+            return None
+        meta = FileSystemFileMetadata.load(meta_path)
+        return CollectionFileIdentifier(id=meta.file_id, key=file_key)
+
+    def file_read_span(
+        self, file: CollectionFileIdentifier, span: ByteSpan
+    ) -> bytes | None:
+        try:
+            index_entry = self._file_index_entry(file.id)
+            data_path = self._file_data_path(
+                index_entry.collection_id, index_entry.file_key
+            )
+            with data_path.open("rb") as f:
+                if span.suffix is not None:
+                    size = os.fstat(f.fileno()).st_size
+                    f.seek(max(0, size - span.suffix))
+                    return f.read()
+                f.seek(span.start)
+                if span.end is None:
+                    return f.read()
+                return f.read(span.end - span.start)
+        except FileNotFoundError:
+            return None
 
     def file_tags(self, file_id: str) -> dict[str, str] | None:
         try:

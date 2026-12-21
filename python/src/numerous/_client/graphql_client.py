@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import threading
 import time
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, BinaryIO, Callable, Optional
@@ -31,6 +32,7 @@ from numerous._client.graphql.organization_by_id import (
     OrganizationByIDOrganizationByIdOrganizationNotFound,
 )
 from numerous.collections._client import (
+    ByteSpan,
     CollectionDocumentIdentifier,
     CollectionFileIdentifier,
     CollectionFileMetadata,
@@ -86,6 +88,9 @@ from .graphql.collection_file import (
     CollectionFileCollectionFileCollectionFile,
     CollectionFileCollectionFileCollectionFileNotFound,
 )
+from .graphql.collection_file_by_key import (
+    CollectionFileByKeyCollectionCollectionNotFound,
+)
 from .graphql.collection_file_download_url import (
     CollectionFileDownloadURLCollectionFileCollectionFile,
 )
@@ -95,6 +100,9 @@ from .graphql.collection_file_metadata import (
 from .graphql.collection_files import (
     CollectionFilesCollectionCollection,
     CollectionFilesCollectionCollectionFilesEdgesNode,
+)
+from .graphql.collection_files_by_key_prefix import (
+    CollectionFilesByKeyPrefixCollectionCollection,
 )
 from .graphql.enums import CollectionDocumentOrderBy
 from .graphql.input_types import TagInput
@@ -147,6 +155,7 @@ if TYPE_CHECKING:
     from .graphql.task_start import TaskStartTaskStart
 
 COLLECTED_OBJECTS_NUMBER = 100
+_KEY_PREFIX_PAGE_SIZE = 500
 
 # Timeouts for presigned file uploads and downloads, as (connect, read) in
 # seconds. Both bound a single socket operation, not the whole transfer, so a
@@ -164,6 +173,7 @@ _FILE_TRANSFER_RETRY_STATUSES_ = frozenset({429, 500, 502, 503, 504})
 _HTTP_OK = 200
 _HTTP_PARTIAL_CONTENT = 206
 _HTTP_FORBIDDEN = 403
+_HTTP_NOT_FOUND = 404
 _HTTP_PRECONDITION_FAILED = 412
 _HTTP_RANGE_NOT_SATISFIABLE = 416
 _DATETIME_ADAPTER: TypeAdapter[datetime] = TypeAdapter(datetime)
@@ -216,15 +226,22 @@ def _format_if_match_etag(etag: str) -> str:
     return f'"{stripped}"'
 
 
-def _send_http_range(
+def _range_header(start: int, end: int | None, suffix: int | None) -> str:
+    if suffix is not None:
+        return f"bytes=-{suffix}"
+    return f"bytes={start}-{end}" if end is not None else f"bytes={start}-"
+
+
+def _send_http_range(  # noqa: PLR0913
     getter: Callable[..., requests.Response],
     url: str,
     start: int,
     end: int | None,
     etag: str | None = None,
+    *,
+    suffix: int | None = None,
 ) -> requests.Response:
-    range_header = f"bytes={start}-{end}" if end is not None else f"bytes={start}-"
-    headers = {"Range": range_header}
+    headers = {"Range": _range_header(start, end, suffix)}
     if etag and etag.strip():
         headers["If-Match"] = _format_if_match_etag(etag)
     return _transfer_with_retries(
@@ -241,6 +258,8 @@ def _decode_range_response(
     start: int,
     end: int | None,
     etag: str | None = None,
+    *,
+    suffix: int | None = None,
 ) -> bytes:
     if response.status_code == _HTTP_PRECONDITION_FAILED:
         msg = f"File changed while reading (ETag {etag} no longer matches)"
@@ -250,6 +269,8 @@ def _decode_range_response(
     response.raise_for_status()
     if response.status_code == _HTTP_PARTIAL_CONTENT:
         return response.content
+    if response.status_code == _HTTP_OK and suffix is not None:
+        return response.content[max(0, len(response.content) - suffix) :]
     if response.status_code == _HTTP_OK:
         return (
             response.content[start : end + 1]
@@ -276,6 +297,8 @@ class GraphQLClient:
         self._loop.start()
         self._organization_id = organization_id
         self._headers = {"Authorization": f"Bearer {access_token}"}
+        # requests.Session is not documented as thread-safe.
+        self._thread_sessions = threading.local()
 
     async def _collection_reference(
         self, collection_key: str, parent_collection_id: str | None = None
@@ -721,11 +744,53 @@ class GraphQLClient:
         return results, tags_page_info.has_next_page, tags_page_info.end_cursor or ""
 
     def collection_files(
-        self, collection_id: str, end_cursor: str, tag: Tag | None
+        self,
+        collection_id: str,
+        end_cursor: str,
+        tag: Tag | None,
+        *,
+        key_prefix: str | None = None,
     ) -> tuple[list[CollectionFileIdentifier], bool, str]:
+        # A separate operation, so APIs without the keyPrefix argument still
+        # serve plain listings.
+        if key_prefix is not None:
+            return self._loop.await_coro(
+                self._collection_files_by_key_prefix(
+                    collection_id, end_cursor, _tag_input(tag), key_prefix
+                )
+            )
         return self._loop.await_coro(
             self._collection_files(collection_id, end_cursor, _tag_input(tag))
         )
+
+    async def _collection_files_by_key_prefix(
+        self,
+        collection_id: str,
+        end_cursor: str,
+        tag: TagInput | None,
+        key_prefix: str,
+    ) -> tuple[list[CollectionFileIdentifier], bool, str]:
+        response = await self._gql.collection_files_by_key_prefix(
+            collection_id,
+            key_prefix,
+            tag=tag,
+            after=end_cursor,
+            first=_KEY_PREFIX_PAGE_SIZE,
+            headers=self._headers,
+        )
+
+        collection = response.collection
+        if not isinstance(collection, CollectionFilesByKeyPrefixCollectionCollection):
+            return [], False, ""
+
+        files = [
+            CollectionFileIdentifier(
+                id=edge.node.id, key=edge.node.key, download_url=edge.node.download_url
+            )
+            for edge in collection.files.edges
+        ]
+        page_info = collection.files.page_info
+        return files, page_info.has_next_page, page_info.end_cursor or ""
 
     async def _collection_files(
         self,
@@ -990,6 +1055,82 @@ class GraphQLClient:
             return None
 
         return CollectionFileIdentifier(key=resp.key, id=resp.id)
+
+    def file_lookup(
+        self, collection_id: str, file_key: str
+    ) -> CollectionFileIdentifier | None:
+        collection = self._loop.await_coro(
+            self._gql.collection_file_by_key(
+                collection_id, file_key, headers=self._headers
+            )
+        ).collection
+        if isinstance(collection, CollectionFileByKeyCollectionCollectionNotFound):
+            raise ParentCollectionNotFoundError(collection_id=collection.id)
+        if collection is None:
+            raise ParentCollectionNotFoundError(collection_id=collection_id)
+        if collection.file is None:
+            return None
+        return CollectionFileIdentifier(
+            id=collection.file.id,
+            key=collection.file.key,
+            download_url=collection.file.download_url,
+        )
+
+    def file_read_span(
+        self, file: CollectionFileIdentifier, span: ByteSpan
+    ) -> bytes | None:
+        url = file.download_url or self._span_download_url(file.id)
+        if url is None:
+            return None
+        file.download_url = url
+
+        response = self._send_span(url, span)
+        if response.status_code == _HTTP_FORBIDDEN:
+            # Presigned URLs expire after 15 minutes.
+            url = self._span_download_url(file.id)
+            if url is None:
+                return None
+            file.download_url = url
+            response = self._send_span(url, span)
+
+        if response.status_code == _HTTP_NOT_FOUND:
+            return None
+        if span == ByteSpan():
+            response.raise_for_status()
+            return response.content
+        return _decode_range_response(
+            response, span.start, _inclusive_end(span), suffix=span.suffix
+        )
+
+    def _span_download_url(self, file_id: str) -> str | None:
+        file = self._file_query(file_id)
+        if not isinstance(file, CollectionFileCollectionFileCollectionFile):
+            return None
+        if not file.download_url:
+            # The API returns null only when presigning fails, not for a missing
+            # object, so this must not read as missing.
+            msg = f"No download URL for collection file {file_id}"
+            raise OSError(msg)
+        return file.download_url
+
+    def _send_span(self, url: str, span: ByteSpan) -> requests.Response:
+        session = self._thread_session()
+        if span == ByteSpan():
+            return _transfer_with_retries(
+                lambda: session.get(url, timeout=_FILE_TRANSFER_TIMEOUT_SECONDS_)
+            )
+        return _send_http_range(
+            session.get, url, span.start, _inclusive_end(span), suffix=span.suffix
+        )
+
+    def _thread_session(self) -> requests.Session:
+        session: requests.Session | None = getattr(
+            self._thread_sessions, "session", None
+        )
+        if session is None:
+            session = requests.Session()
+            self._thread_sessions.session = session
+        return session
 
     def file_tags(self, file_id: str) -> dict[str, str] | None:
         file = self._file_query(file_id)
@@ -1325,6 +1466,10 @@ class GraphQLClient:
             end_cursor=logs.page_info.end_cursor,
             has_next_page=has_next_page,
         )
+
+
+def _inclusive_end(span: ByteSpan) -> int | None:
+    return span.end - 1 if span.end is not None else None
 
 
 def _sort_document_identifiers(

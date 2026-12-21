@@ -24,6 +24,7 @@ from .collection_documents_query_with_tags import CollectionDocumentsQueryWithTa
 from .collection_documents_with_data import CollectionDocumentsWithData
 from .collection_documents_with_tags import CollectionDocumentsWithTags
 from .collection_file import CollectionFile
+from .collection_file_by_key import CollectionFileByKey
 from .collection_file_create import CollectionFileCreate
 from .collection_file_delete import CollectionFileDelete
 from .collection_file_download_url import CollectionFileDownloadURL
@@ -31,6 +32,7 @@ from .collection_file_metadata import CollectionFileMetadata
 from .collection_file_tag_add import CollectionFileTagAdd
 from .collection_file_tag_delete import CollectionFileTagDelete
 from .collection_files import CollectionFiles
+from .collection_files_by_key_prefix import CollectionFilesByKeyPrefix
 from .collection_tag_add import CollectionTagAdd
 from .collection_tag_delete import CollectionTagDelete
 from .collection_tags import CollectionTags
@@ -1097,6 +1099,86 @@ class Client(AsyncBaseClient):
         )
         data = self.get_data(response)
         return CollectionFiles.model_validate(data)
+
+    async def collection_file_by_key(
+        self, collection_id: str, key: str, **kwargs: Any
+    ) -> CollectionFileByKey:
+        query = gql("""
+            query CollectionFileByKey($collectionID: ID!, $key: ID!) {
+              collection(id: $collectionID) {
+                __typename
+                ... on Collection {
+                  file(key: $key) {
+                    id
+                    key
+                    downloadURL
+                  }
+                }
+                ... on CollectionNotFound {
+                  id
+                }
+              }
+            }
+            """)
+        variables: Dict[str, object] = {"collectionID": collection_id, "key": key}
+        response = await self.execute(
+            query=query,
+            operation_name="CollectionFileByKey",
+            variables=variables,
+            **kwargs
+        )
+        data = self.get_data(response)
+        return CollectionFileByKey.model_validate(data)
+
+    async def collection_files_by_key_prefix(
+        self,
+        collection_id: str,
+        key_prefix: str,
+        tag: Union[Optional[TagInput], UnsetType] = UNSET,
+        after: Union[Optional[str], UnsetType] = UNSET,
+        first: Union[Optional[int], UnsetType] = UNSET,
+        **kwargs: Any
+    ) -> CollectionFilesByKeyPrefix:
+        query = gql("""
+            query CollectionFilesByKeyPrefix($collectionID: ID!, $keyPrefix: String!, $tag: TagInput, $after: ID, $first: Int) {
+              collection(id: $collectionID) {
+                __typename
+                ... on Collection {
+                  files(after: $after, first: $first, tag: $tag, keyPrefix: $keyPrefix) {
+                    edges {
+                      node {
+                        __typename
+                        ... on CollectionFile {
+                          id
+                          key
+                          downloadURL
+                        }
+                      }
+                    }
+                    pageInfo {
+                      hasNextPage
+                      endCursor
+                    }
+                  }
+                }
+              }
+            }
+            """)
+        variables: Dict[str, object] = {
+            "collectionID": collection_id,
+            "keyPrefix": key_prefix,
+            "tag": tag,
+            "after": after,
+            "first": first,
+        }
+        response = await self.execute(
+            query=query,
+            operation_name="CollectionFilesByKeyPrefix",
+            variables=variables,
+            **kwargs
+        )
+        data = self.get_data(response)
+        return CollectionFilesByKeyPrefix.model_validate(data)
 
     async def collection_file_tag_add(
         self, id: str, tag: TagInput, **kwargs: Any
