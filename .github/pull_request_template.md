@@ -18,7 +18,8 @@ Bad:  * Refactor deploy code
       * Address review comments
 
 When squash-merging to `main`, replace GitHub's pre-filled commit list in the commit body with
-these bullets: `python-semantic-release` builds CHANGELOG.md and the GitHub Release from it.
+these bullets, or leave the body empty for NONE: `python-semantic-release` builds CHANGELOG.md
+and the GitHub Release from it.
 -->
 
 ```release-note
