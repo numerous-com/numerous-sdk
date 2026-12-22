@@ -15,7 +15,7 @@ import (
 
 var PublishCmd = &cobra.Command{
 	Use:   "publish",
-	Short: "Publishes an app to the public app gallery",
+	Short: "Publishes an app to the public app gallery (login required)",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		err := publish(gql.GetClient())
 		return errorhandling.ErrorAlreadyPrinted(err)

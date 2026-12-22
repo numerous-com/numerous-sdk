@@ -50,9 +50,13 @@ func prerun(cmd *cobra.Command, args []string) error {
 
 func commandRequiresAuthentication(invokedCommandName string) bool {
 	commandsWithAuthRequired := []string{
+		"numerous legacy init",
 		"numerous legacy list",
 		"numerous legacy push",
 		"numerous legacy log",
+		"numerous legacy delete",
+		"numerous legacy publish",
+		"numerous legacy unpublish",
 		"numerous organization create",
 		"numerous organization list",
 		"numerous deploy",

@@ -16,7 +16,7 @@ import (
 
 var DeleteCmd = &cobra.Command{
 	Use:   "delete [app ID]",
-	Short: "Deletes the app and removes its associated resources",
+	Short: "Deletes the app and removes its associated resources (login required)",
 	Long: `Removes the app from the server and deletes any associated resources, such as docker images or containers.
 This action cannot be undone.`,
 	RunE: func(cmd *cobra.Command, args []string) error {

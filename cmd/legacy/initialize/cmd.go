@@ -19,7 +19,7 @@ import (
 var InitCmd = &cobra.Command{
 	Use:     "init [flags] [app directory]",
 	Aliases: []string{"initialize"},
-	Short:   "Initialize a Numerous project",
+	Short:   "Initialize a Numerous project (login required)",
 	Long:    `Helps the user bootstrap a python project as a Numerous project.`,
 	Args:    args.OptionalAppDir(&cmdArgs.appDir),
 	Run:     run,
@@ -95,7 +95,7 @@ The App ID %q is stored in %q and is used to identify the app in commands which 
 
 If %q is removed, the CLI cannot identify your app. 
 
-If you are logged in, you can use numerous list to find the App ID again.
+You can use numerous legacy list to find the App ID again.
 `, a.ID, dir.AppIDFileName, dir.AppIDFileName)
 }
 

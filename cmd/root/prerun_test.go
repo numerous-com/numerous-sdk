@@ -3,6 +3,7 @@ package root
 import (
 	"testing"
 
+	"numerous.com/cli/cmd/legacy"
 	"numerous.com/cli/cmd/task"
 
 	"github.com/spf13/cobra"
@@ -10,7 +11,9 @@ import (
 )
 
 func TestCommandRequiresAuthentication(t *testing.T) {
-	t.Run("every task command requires authentication", func(t *testing.T) {
+	assertEveryRunnableRequiresAuthentication := func(t *testing.T, root *cobra.Command) {
+		t.Helper()
+
 		checked := 0
 		var check func(c *cobra.Command)
 		check = func(c *cobra.Command) {
@@ -23,9 +26,17 @@ func TestCommandRequiresAuthentication(t *testing.T) {
 			}
 		}
 
-		check(task.Cmd)
+		check(root)
 
 		assert.Positive(t, checked)
+	}
+
+	t.Run("every task command requires authentication", func(t *testing.T) {
+		assertEveryRunnableRequiresAuthentication(t, task.Cmd)
+	})
+
+	t.Run("every legacy command requires authentication", func(t *testing.T) {
+		assertEveryRunnableRequiresAuthentication(t, legacy.Cmd)
 	})
 
 	t.Run("login does not require authentication", func(t *testing.T) {
