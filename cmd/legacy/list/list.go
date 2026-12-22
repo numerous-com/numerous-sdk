@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"numerous.com/cli/cmd/errorhandling"
-	"numerous.com/cli/internal/auth"
 	"numerous.com/cli/internal/gql"
 	"numerous.com/cli/internal/gql/app"
 	"numerous.com/cli/internal/output"
@@ -17,18 +16,12 @@ var ListCmd = &cobra.Command{
 	Use:   "list",
 	Short: "List all your apps (login required)",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		err := list(auth.NumerousTenantAuthenticator, gql.GetClient())
+		err := list(gql.GetClient())
 		return errorhandling.ErrorAlreadyPrinted(err)
 	},
 }
 
-func list(a auth.Authenticator, c *gqlclient.Client) error {
-	user := a.GetLoggedInUserFromKeyring()
-	if user == nil {
-		output.PrintErrorLogin()
-		return nil
-	}
-
+func list(c *gqlclient.Client) error {
 	apps, err := app.QueryList(c)
 	if err != nil {
 		output.PrintUnknownError(err)

@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"numerous.com/cli/internal/auth"
 	"numerous.com/cli/internal/gql/app"
 	"numerous.com/cli/internal/test"
 
@@ -14,16 +13,7 @@ import (
 )
 
 func TestList(t *testing.T) {
-	testUser := &auth.User{
-		AccessToken:  "access-token",
-		RefreshToken: "refresh-token",
-		Tenant:       "numerous-testing.com",
-	}
-
-	t.Run("Can list apps if user is signed in", func(t *testing.T) {
-		m := new(auth.MockAuthenticator)
-		m.On("GetLoggedInUserFromKeyring").Return(testUser)
-
+	t.Run("Can list apps", func(t *testing.T) {
 		appsAsStrings := []string{}
 		for i := 0; i < 3; i++ {
 			id := strconv.Itoa(i)
@@ -44,24 +34,9 @@ func TestList(t *testing.T) {
 		}`
 		c, transportMock := test.CreateMockGQLClient(response)
 
-		err := list(m, c)
+		err := list(c)
 
 		assert.NoError(t, err)
-		m.AssertExpectations(t)
-		transportMock.AssertExpectations(t)
-	})
-
-	t.Run("Does not query list if user is not signed in", func(t *testing.T) {
-		var u *auth.User
-		m := new(auth.MockAuthenticator)
-		m.On("GetLoggedInUserFromKeyring").Return(u)
-
-		c, transportMock := test.CreateMockGQLClient()
-
-		err := list(m, c)
-
-		assert.NoError(t, err)
-		m.AssertExpectations(t)
 		transportMock.AssertExpectations(t)
 	})
 

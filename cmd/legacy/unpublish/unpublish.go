@@ -15,7 +15,7 @@ import (
 
 var UnpublishCmd = &cobra.Command{
 	Use:   "unpublish",
-	Short: "Removes a published app from the public app gallery",
+	Short: "Removes a published app from the public app gallery (login required)",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		err := unpublish(gql.GetClient())
 		return errorhandling.ErrorAlreadyPrinted(err)

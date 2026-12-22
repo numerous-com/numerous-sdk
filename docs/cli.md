@@ -225,9 +225,9 @@ The `numerous logs` command lists logs written by the deployed app to the
 standard output and standard error file descriptors. It is useful for debugging
 if your app prints error messages, or other information.
 
-Logs from the last hour are printed, and then the output is “followed”, meaning
-the command waits for new output from your app until you cancel the command with
-`control + c`.
+Logs from the last hour, and at least the last 100 lines, are printed, and then
+the output is “followed”, meaning the command waits for new output from your app
+until you cancel the command with `control + c`.
 
 ```
 numerous logs --app my-app --organization my-organization-abcd1234
@@ -370,6 +370,9 @@ be deployed to an organization.
 Below is the original documentation for the legacy commands, which can still be
 used for the time being. However, we recommend new users instead use the commands listed above.
 
+!!! note
+You must be logged in to the CLI to use the legacy commands.
+
 ### Initialize (legacy)
 
 ```
@@ -438,9 +441,6 @@ Both the `numerous legacy list` and `numerous legacy push` commands output a
 shareable URL for your app. Using `numerous legacy list` to obtain the shareable
 URL for your app may be helpful to use if you are not yet ready to push your
 app.
-
-!!! note
-You must be logged in to the CLI to use `numerous legacy list`.
 
 ### Publish (legacy)
 

@@ -14,7 +14,7 @@ var timestamps = false
 
 var LogCmd = &cobra.Command{
 	Use:   "log",
-	Short: "Display running application logs",
+	Short: "Display running application logs (login required)",
 	Long:  `This command initiates the logging process, providing last hour of application logs for monitoring and troubleshooting purposes.`,
 	Args:  cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
